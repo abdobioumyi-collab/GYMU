@@ -3485,7 +3485,7 @@ body.custom-brand #gateLogoIconDefault{display:none!important}
                 catch (e) { console.warn('safeCall failed for', fnName, e); }
             }
             let _gmRefT = 0;
-            function refreshUiAfterRemoteChange() { clearTimeout(_gmRefT); _gmRefT = setTimeout(refreshUiAfterRemoteChangeNow, 400); }
+            function refreshUiAfterRemoteChange() { try { if (window.__gmAdmApply) window.__gmAdmApply(); } catch (e) {} clearTimeout(_gmRefT); _gmRefT = setTimeout(refreshUiAfterRemoteChangeNow, 400); }
             function refreshUiAfterRemoteChangeNow() {
                 try {
                     if (typeof membersData !== 'undefined') membersData = JSON.parse(localStorage.getItem('gym_pro_members_v3')) || [];
@@ -9128,6 +9128,7 @@ window.__gmShellRun = function () {
     applyOnboarding(g.id);
     window.__GYM = { id: g.id, name: g.name, slug: g.slug, role: row.role, canWrite: sub.write, layout: g.layout_mode || 'split', support: !!row.support };
     document.title = g.name;
+    try { if (window.__gmAdmApply) window.__gmAdmApply(); } catch (e) {}
     document.body.classList.add('gym-running');
     runAppScripts();
     patchRoleGate(row);
@@ -16158,10 +16159,11 @@ html:not(.gm-adm-hide) #gateScreen#gateScreen .gate-admin-btn:active{transform:s
 /* التحكم في القائمة الرئيسية: إظهار/إخفاء زر الإدارة الأسود (الإدارة ثابتة إلا لو صاحب الجيم قرر يخفيها) */
 (function () {
   var KEY = 'gym_pro_admin_btn_hidden_v1';
-  function hidden() { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
+  function hidden() { if (!window.__GYM) return false; try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
   function apply() { document.documentElement.classList.toggle('gm-adm-hide', hidden()); }
+  window.__gmAdmApply = apply;
   function setHidden(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {} apply(); }
-  apply(); setInterval(apply, 2000); window.addEventListener('storage', apply);
+  apply(); setInterval(apply, 400); window.addEventListener('storage', apply);
   function h(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
   function toast(m) { var o = document.querySelector('.hm-toast'); if (o) o.remove(); var t = h('div', 'hm-toast', m); document.body.appendChild(t); setTimeout(function () { t.remove(); }, 2800); }
   function sec(cls, n, ic, tx) { var s = h('div', 'hm-sec ' + cls); s.appendChild(h('span', 'n', n)); s.appendChild(h('span', '', ic + ' ' + tx)); return s; }
