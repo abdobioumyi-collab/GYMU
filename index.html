@@ -8666,7 +8666,12 @@ window.__gmShellRun = function () {
 
   // ---------- تشغيل البرنامج ----------
   function runAppScripts() {
+    /* كل سكربت بيتنفذ مرة واحدة بس في الصفحة. تنفيذه تاني بيعمل SyntaxError
+       (Identifier 'ICON_LIBRARY' has already been declared) وبيوقف البرنامج. */
+    window.__gmAppScriptsRan = window.__gmAppScriptsRan || {};
     ['gymScriptDate', 'gymScriptSync', 'gymScriptMain'].forEach(function (id) {
+      if (window.__gmAppScriptsRan[id]) return;
+      window.__gmAppScriptsRan[id] = 1;
       var s = document.createElement('script');
       s.text = document.getElementById(id).textContent;
       document.body.appendChild(s);
