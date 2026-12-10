@@ -21,8 +21,17 @@ window.addEventListener('unhandledrejection', function (e) { try { window.__gmEr
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="preconnect" href="https://wvekeoemprxbxjklbaig.supabase.co" crossorigin>
     <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js">
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Montserrat:wght@500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <link data-gfonts href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Montserrat:wght@500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <noscript><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Montserrat:wght@500;700;800&display=swap" rel="stylesheet"></noscript>
+    <script>
+    /* الخطوط: أوفلاين الحدث onload مبيتنفذش، فالستايل بيفضل media=print والخط مبيتطبقش.
+       لو النسخة متحفظة في الكاش نفعّلها على طول. */
+    addEventListener('DOMContentLoaded', function () {
+      var l = document.querySelector('link[data-gfonts]');
+      if (!l || !window.caches || !caches.match) return;
+      caches.match(l.href).then(function (h) { if (h) l.media = 'all'; }).catch(function () {});
+    });
+    </script>
     <style>
         /* ========================================================
            نظام الـ THEMES (10 قوالب احترافية مصممة بعناية)
@@ -3767,6 +3776,27 @@ body.custom-brand #gateLogoIconDefault{display:none!important}
                 b.style.cssText = 'margin-top:8px;border:0;border-radius:10px;padding:6px 18px;font:900 .9rem Cairo,sans-serif;cursor:pointer;background:#fff;color:#b45309';
                 b.onclick = function () { d.remove(); }; d.appendChild(b);
             }
+            // تواريخ الاشتراك (البداية/الانتهاء) بقت بتتزامن بالنسخة الأحدث تجديدًا: renewedAt،
+            // ولو مفيش، تاريخ الانتهاء نفسه. السبب: التجديد بيحصل على جهاز واحد بس، وكان الدمج
+            // بيخلي النسخة المحلية تكسب دايمًا، فالجهاز التاني يفضل بقيمته القديمة للأبد (عضو 878:
+            // جهاز الأدمن 2026-12-21 والسحابة 2026-12-28). القاعدة: الأحدث تجديدًا يكسب في الاتجاهين،
+            // فلو التجديد لسه ما اترفعش من الجهاز، نسخة الجهاز الأحدث هي اللي تاخد مكان القديمة في السحابة.
+            function gmSubscriptionStamp(m) {
+                if (!m) return 0;
+                var r = Number(m.renewedAt) || 0;
+                if (r) return r;
+                var e = Date.parse(m.end);
+                return isNaN(e) ? 0 : e;
+            }
+            function gmTakeNewerSubscription(a, b) {
+                if (!a || !b) return;
+                var sa = gmSubscriptionStamp(a), sb = gmSubscriptionStamp(b);
+                if (sa === sb) { if (String(b.end || '') > String(a.end || '')) { a.start = b.start; a.end = b.end; a.renewedAt = b.renewedAt; } return; }
+                var win = sb > sa ? b : a, lose = sb > sa ? a : b;
+                lose.start = win.start; lose.end = win.end;
+                if (win.renewedAt !== undefined) lose.renewedAt = win.renewedAt;
+                if (win.sessionsCount !== undefined && Number(win.renewedAt) && Number(win.renewedAt) > sa && Number(win.renewedAt) > sb) lose.sessionsCount = win.sessionsCount;
+            }
             function mergeMemberRecords(localArr, cloudArr, isTombstoned, isBlocked) {
                 var items = [];
                 (localArr || []).forEach(function (it) { if (it && typeof it === 'object') items.push(it); });
@@ -3783,7 +3813,7 @@ body.custom-brand #gateLogoIconDefault{display:none!important}
                         k = 'id:' + String(it.id);
                     }
                     var g = groups.get(k); if (!g) { g = []; groups.set(k, g); order.push(k); }
-                    for (var i = 0; i < g.length; i++) if (gmSamePersonRecord(g[i], it)) return; // نفس الشخص: النسخة المحلية تكسب زي الأول
+                    for (var i = 0; i < g.length; i++) if (gmSamePersonRecord(g[i], it)) { gmTakeNewerSubscription(g[i], it); return; } // نفس الشخص: تواريخ الاشتراك من النسخة الأحدث تجديدًا
                     g.push(it);
                 });
                 var res = [], reassign = [], maxId = 0;
@@ -10560,7 +10590,7 @@ var mix = g.layout_mode === 'mixed';
       var gsP = offlineMode ? null : sb.auth.getSession();
       var up;
       if (offlineMode || !navigator.onLine) up = false;
-      else if (haveCache) up = await tmo(upP, 7000);   // عندنا بيانات محلية: نستنى لحد 7 ثواني (النت البطيء مش معناه مفيش نت)
+      else if (haveCache) up = await tmo(upP, 4500);   // عندنا بيانات محلية: نستنى 4.5 ثانية وبعدها نشتغل من الكاش (والنت لو رجع بنكمّل أونلاين لوحده)
       else up = await upP;                              // أول مرة على الجهاز: لازم نت
       window.__gmStage = 'boot:reachable=' + up;
       var res = null;

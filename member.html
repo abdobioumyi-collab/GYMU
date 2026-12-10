@@ -7,7 +7,16 @@
 <title>بوابة المشترك</title>
 <link rel="preconnect" href="https://wvekeoemprxbxjklbaig.supabase.co" crossorigin>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&family=Montserrat:wght@500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link data-gfonts href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&family=Montserrat:wght@500;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<script>
+/* الخطوط: أوفلاين الحدث onload مبيتنفذش فورقة الستايل بتفضل media=print (الخط مبيتطبقش).
+   فلو النسخة متحفظة في الكاش نفعّلها على طول. */
+addEventListener('DOMContentLoaded', function () {
+  var l = document.querySelector('link[data-gfonts]');
+  if (!l || !window.caches || !caches.match) return;
+  caches.match(l.href).then(function (h) { if (h) l.media = 'all'; }).catch(function () {});
+});
+</script>
 <noscript><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&family=Montserrat:wght@500;700;800&display=swap" rel="stylesheet"></noscript>
 <style>
 :root{--bg:#f4f7ff;--panel:#ffffff;--panel2:#f6f8fe;--line:#e2e8f5;--gold:#f0b429;--gold2:#d99a0b;--goldt:#a86a00;--txt:#1b2240;--mut:#6a7597;--ok:#10a36a;--bad:#e5484d;--blue:#4f7cff}
@@ -208,7 +217,7 @@ window.gmQR = function (text) {
   var URL_ = 'https://wvekeoemprxbxjklbaig.supabase.co', KEY = 'sb_publishable_irn-GODoQ0YCFNOku8nZlQ_RQY9Z1xV';
   var slug = String(new URLSearchParams(location.search).get('g') || '').replace(/[^A-Za-z0-9_-]/g, ''), TK = 'mp_tok_' + slug;
   var app = document.getElementById('app'), gymName = '', gymLogo = '', token = null, me = null, cardCache = { sig: '', url: '' }, cardFlip = false;
-  var _mem = {}, offline = false, snapAt = 0, qrShown = false, relogTried = false;
+  var _mem = {}, offline = false, syncing = false, staleErr = '', snapAt = 0, qrShown = false, relogTried = false, lastSig = '';
   function sget(k) { try { var v = localStorage.getItem(k); return v == null ? (_mem[k] || null) : v; } catch (e) { return _mem[k] || null; } }
   function sset(k, v) { _mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
   function sdel(k) { delete _mem[k]; try { localStorage.removeItem(k); } catch (e) {} }
@@ -239,6 +248,27 @@ window.gmQR = function (text) {
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var savingPhoto = false, nudged = false;
   function toast(t) { var d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); requestAnimationFrame(function () { requestAnimationFrame(function () { d.classList.add('on'); }); }); setTimeout(function () { d.classList.remove('on'); setTimeout(function () { d.remove(); }, 400); }, 2600); }
+  /* شريط حالة الشبكة: بيتغيّر لوحده من غير ما نعيد رسم الصفحة كلها (عشان الصفحة متقفزش) */
+  function paintNet() {
+    var b = document.getElementById('netbar'); if (!b) return;
+    if (staleErr && !offline) {
+      b.className = 'alert bad'; b.style.display = '';
+      b.innerHTML = '<span>⚠️ مش قادرين نحدّث بياناتك دلوقتي (' + esc(staleErr) + ') — اللي بتشوفه من آخر تحديث ' + agoTxt(snapAt) + '.</span><button class="btn" id="nbr" style="width:auto">🔄 حدّث</button>';
+      var y = document.getElementById('nbr'); if (y) y.onclick = function () { syncing = true; paintNet(); load(); };
+      return;
+    }
+    if (offline) {
+      b.className = 'alert warn'; b.style.display = '';
+      b.innerHTML = '<span>📴 شغال بدون إنترنت — الكيو ار والكارنيه شغالين عادي. البيانات من آخر تحديث ' + agoTxt(snapAt) + '.</span><button class="btn" id="nbr" style="width:auto">🔄 حدّث</button>';
+      var x = document.getElementById('nbr');
+      if (x) x.onclick = function () { if (navigator.onLine) { syncing = true; paintNet(); load(); } else toast('مفيش إنترنت دلوقتي'); };
+    } else if (syncing) {
+      b.className = 'alert warn'; b.style.display = '';
+      b.innerHTML = '<span>⏳ بيحدّث البيانات…</span>';
+    } else { b.style.display = 'none'; b.innerHTML = ''; b.className = ''; }
+  }
+  /* أوفلاين: صور السحابة (لينكات) متعرضهاش مكسورة، بنعرض الحرف بدالها */
+  function imgOK(u) { u = u || ''; return (offline && String(u).indexOf('http') === 0) ? '' : u; }
   function nudge() {
     var av = document.getElementById('chg'); if (av && me && !me.photo) av.classList.add('pulse');
     if (nudged || !me || me.photo) return; nudged = true;
@@ -257,11 +287,11 @@ window.gmQR = function (text) {
   function rpc(n, a, tries, ms) {
     tries = tries == null ? ((n === 'portal_gym' || n === 'portal_me') ? 2 : 1) : tries;
     var ac = window.AbortController ? new AbortController() : null, to = setTimeout(function () { if (ac) ac.abort(); }, ms || 10000);
-    return fetch(URL_ + '/rest/v1/rpc/' + n, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(a || {}), signal: ac ? ac.signal : undefined })
+    return fetch(URL_ + '/rest/v1/rpc/' + n, { method: 'POST', cache: 'no-store', headers: { apikey: KEY, 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }, body: JSON.stringify(a || {}), signal: ac ? ac.signal : undefined })
       .then(function (r) { clearTimeout(to); return r.json(); })
       .catch(function () { clearTimeout(to); return tries > 1 ? rpc(n, a, tries - 1, ms) : { error: 'net' }; });
   }
-  function retryView(msg) { app.className = 'wrap narrow'; app.innerHTML = '<h1>' + esc(msg || 'النت بطيء شوية') + '</h1><p class="sub">مقدرناش نوصل للجيم. اتأكد من الإنترنت وجرّب تاني.</p><button class="btn" id="rt">🔄 إعادة المحاولة</button>'; document.getElementById('rt').onclick = function () { location.reload(); }; }
+  function retryView(msg) { app.className = 'wrap narrow'; app.innerHTML = '<h1>' + esc(msg || 'النت بطيء شوية') + '</h1><p class="sub">مقدرناش نوصل للجيم. اتأكد من الإنترنت وجرّب تاني.<br>ملاحظة: البوابة بتفتح من غير نت بعد أول فتحة واحدة والنت شغال.</p><button class="btn" id="rt">🔄 إعادة المحاولة</button>'; document.getElementById('rt').onclick = function () { location.reload(); }; }
   function err(r) { return ERR[r.error] || (r.error === 'net' ? 'مفيش اتصال بالإنترنت.' : 'حصلت مشكلة، حاول تاني.'); }
   function digits(s) { return String(s || '').replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/\D/g, ''); }
   function compress(file, max, q) {
@@ -309,7 +339,7 @@ window.gmQR = function (text) {
     var go = document.getElementById('go'), m = document.getElementById('m'); if (note) m.textContent = note;
     function submit() {
       go.disabled = true; m.textContent = '';
-      rpc('portal_login', { p_slug: slug, p_phone: digits(document.getElementById('ph').value), p_pin: digits(document.getElementById('pn').value) }).then(function (r) { go.disabled = false; if (r.token) { token = r.token; sset(TK, token); load(); } else m.textContent = err(r); });
+      rpc('portal_login', { p_slug: slug, p_phone: digits(document.getElementById('ph').value), p_pin: digits(document.getElementById('pn').value) }).then(function (r) { go.disabled = false; if (r.token) { token = r.token; sset(TK, token); load(); } else m.textContent = r.error === 'net' ? 'الدخول محتاج نت أول مرة على الجهاز ده. بعد كده البوابة بتفتح من غيره.' : err(r); });
     }
     go.onclick = submit; document.getElementById('pn').onkeydown = function (e) { if (e.key === 'Enter') submit(); };
   }
@@ -319,27 +349,42 @@ window.gmQR = function (text) {
     if (!token || Date.now() - lastPing < 600000) return; lastPing = Date.now();
     try { rpc('portal_seen', { p_slug: slug, p_token: token }, 1, 6000); } catch (e) {}
   }
+  function sigOf(r) { try { return JSON.stringify([r.member, r.photo, r.visits, r.requests, r.payments, r.info, r.joined]); } catch (e) { return String(Date.now()); } }
   function load() {
     if (savingPhoto) return;
     rpc('portal_me', { p_token: token }).then(function (r) {
-      if (r && r.error === 'net') { if (!me) { var sn = readSnap(); if (sn && token) goOffline(sn); else retryView(); } else if (!offline) { offline = true; if (!document.querySelector('.ov')) home(); } return; }
+      if (r && r.error === 'net') {            // مفيش نت: نفضل على النسخة المحفوظة، والبـانر هو اللي بيتغيّر
+        staleErr = '';
+        if (me) { offline = true; syncing = false; paintNet(); return; }
+        var sn = readSnap(); if (sn) { goOffline(sn); return; } retryView(); return;
+      }
       if (r.error) {
-        var kicked = r.error === 'unauthorized' && me, sk = sget('mp_key_' + slug);
+        var kicked = r.error === 'unauthorized' && me && !syncing, sk = sget('mp_key_' + slug);
         if (r.error === 'unauthorized' && !me && sk && !relogTried) {   // الجلسة خلصت والصفحة لسه مفتوحة: ندخّله تاني لوحده بنفس اللينك المحفوظ
           relogTried = true;
           rpc('portal_magic', { p_slug: slug, p_key: sk }, 2).then(function (x) {
             if (x && x.token) { token = x.token; sset(TK, token); load(); }
             else if (x && x.error === 'net') { var sn2 = readSnap(); if (sn2) goOffline(sn2); else retryView(); }
-            else { sdel(TK); sdel('mp_snap_' + slug); token = null; authView('محتاجين تدخل تاني برقم موبايلك وكودك.'); }
+            else { sdel(TK); token = null; authView('محتاجين تدخل تاني برقم موبايلك وكودك.'); }
           });
           return;
         }
-        sdel(TK); sdel('mp_snap_' + slug); token = null; me = null; authView(kicked ? 'تم تسجيل الدخول بنفس الحساب من جهاز تاني، فاتسجّل خروجك من هنا.' : ''); return;
+        if (r.error === 'unauthorized') {      // التوكن باطل: نشيله هو بس. النسخة المحفوظة تفضل عشان البوابة تفتح أوفلاين
+          sdel(TK); token = null; me = null;
+          authView(kicked ? 'تم تسجيل الدخول بنفس الحساب من جهاز تاني، فاتسجّل خروجك من هنا.' : ''); return;
+        }
+        if (me) { offline = false; syncing = false; staleErr = err(r); paintNet(); toast(err(r)); return; }   // خطأ مؤقت: نكمل بالبيانات اللي عندنا بس نقول إنها قديمة
+        authView(err(r)); return;
       }
-      me = r; offline = false; saveSnap(r); pingSeen();
+      me = r; offline = false; syncing = false; staleErr = ''; snapAt = Date.now(); saveSnap(r); pingSeen();
       try { window.__mpInfo = window.__mpInfo || {}; window.__mpInfo.name = String((r.member && r.member.name) || '').trim(); window.__mpInfo.photo = r.photo || ''; window.dispatchEvent(new Event('mpinfo')); } catch (e) {}
-      home();
-    }).catch(function () { if (!me) retryView(); });
+      var sig = sigOf(r), same = sig === lastSig && !!document.getElementById('qrq');
+      lastSig = sig;
+      if (same) paintNet(); else home();
+    }).catch(function () {
+      if (me) { offline = true; syncing = false; paintNet(); return; }
+      var sn4 = readSnap(); if (sn4) goOffline(sn4); else retryView();
+    });
   }
 
   // ---------- الكارنيه (بيترسم كصورة PNG) ----------
@@ -524,8 +569,8 @@ window.gmQR = function (text) {
       });
     }
   }
-  function goOffline(sn) {
-    gymName = sn.gym.name || ''; gymLogo = sn.gym.logo || ''; token = sget(TK); me = sn.me; offline = true; snapAt = sn.at || 0;
+  function goOffline(sn, sync) {
+    gymName = sn.gym.name || ''; gymLogo = sn.gym.logo || ''; token = sget(TK); me = sn.me; offline = true; syncing = !!sync; snapAt = sn.at || 0;
     window.__mpInfo = { gym: gymName, logo: gymLogo, name: String((me.member && me.member.name) || '').trim(), photo: me.photo || '' }; try { window.dispatchEvent(new Event('mpinfo')); } catch (e) {}
     home();
   }
@@ -574,7 +619,7 @@ window.gmQR = function (text) {
   function qrBox(m) {
     var st = status(m, 'ar'), expired = st.k === 'bad', saved = qsd();
     return '<div class="box qrq" id="qrq"><button class="qt" id="qrt" aria-label="كبّر الكيو آر">' + qrSvg(m.id, 2) + '</button><div class="qx"><h2 style="margin:0 0 4px">🔳 كيو ار الدخول</h2>' +
-      (expired ? '<div class="qbad">⛔ اشتراكك خلص يوم ' + esc(fmt(m.end, 'ar')) + '. الكيو ار هو هو ما اتغيّرش، بس هيظهر للكابتن إن الاشتراك منتهي لحد ما تجدّد.<button class="btn" data-k="renewal" style="margin-top:8px">جدّد اشتراكك</button></div>' : '') +
+      (expired ? '<div class="qbad">⛔ اشتراكك خلص يوم ' + esc(fmt(m.end, 'ar')) + '. الكيو ار هو هو ما اتغيّرش، بس هيظهر للكابتن إن الاشتراك منتهي لحد ما تجدّد.' + ((offline || staleErr) ? ' (البيانات اللي بتشوفها من آخر تحديث ' + agoTxt(snapAt) + ')' : '') + '<button class="btn" data-k="renewal" style="margin-top:8px">جدّد اشتراكك</button></div>' : '') +
       '<div class="qnote' + (saved ? ' ok' : '') + '" id="qnote">' + (saved ? '✅ محفوظ عندك. الكيو ار ده هو اللي بتدخل بيه الجيم، وهو ثابت ما بيتغيّرش.' : '⚠️ احتفظ بالكيو ار ده: هو اللي هتدخل بيه الجيم. احفظه كصورة في موبايلك علشان لو مفيش نت.') + '</div>' +
       '<p class="sub" style="margin:0 0 10px">اضغط عليه يتكبّر على الشاشة كلها وقرّب موبايلك من السكانر. شغال من غير إنترنت.</p>' +
       '<div class="tools"><button class="btn" id="qsv">📥 حفظ كصورة</button><button class="btn ghost" id="qsh">📤 ابعته على واتساب</button></div>' +
@@ -598,10 +643,10 @@ window.gmQR = function (text) {
     var mot = MOT[Math.floor(Date.now() / 864e5) % MOT.length], prog = total ? Math.round(used / total * 100) : 0;
     var cells = ''; if (total && total <= 62) for (var ci = 0; ci < total; ci++) cells += '<i class="' + (ci < used ? 'd' : ci === used && left >= 0 ? 't' : '') + '"></i>';
     var waA = waLink(inf.wa_admin), ph = String(inf.phone || '').trim();
-    var av = me.photo ? 'style="background-image:url(' + me.photo + ')"' : '';
+    var ph0 = imgOK(me.photo), lg0 = imgOK(gymLogo), av = ph0 ? 'style="background-image:url(' + ph0 + ')"' : '';
     app.innerHTML =
-      '<div class="bar"><div class="lg" ' + (gymLogo ? 'style="background-image:url(' + esc(gymLogo) + ')"' : '') + '>' + (gymLogo ? '' : esc((gymName || 'G').charAt(0))) + '</div><b>' + esc(gymName) + (inf.subtitle ? '<small style="display:block;color:var(--mut);font-weight:600;font-size:.78rem">' + esc(inf.subtitle) + '</small>' : '') + '</b><button class="ib" id="rf">تحديث</button><button class="ib" id="lo">خروج</button></div>' +
-      (offline ? '<div class="alert warn"><span>📴 شغال بدون إنترنت — الكيو ار شغال عادي. البيانات من آخر تحديث ' + agoTxt(snapAt) + '.</span></div>' : '') + '<div class="hero"><button class="avatar" id="chg" ' + av + ' aria-label="تغيير الصورة">' + (me.photo ? '' : esc((m.name || '?').charAt(0))) + '<i>📷</i></button><div><div class="hi">' + (hr < 12 ? 'صباح الخير' : hr < 18 ? 'أهلاً بيك' : 'مساء الخير') + ' يا ' + esc(first) + ' 👋</div><div class="nm">' + esc(m.name) + '</div><div class="mot">' + mot + '</div><div class="chips"><span class="chip ' + st.k + '">' + esc(st.t) + '</span><span class="chip num">كود #' + esc(m.id) + '</span>' + (m.plan ? '<span class="chip">' + esc(m.plan) + '</span>' : '') + '</div></div></div>' +
+      '<div class="bar"><div class="lg" ' + (lg0 ? 'style="background-image:url(' + esc(lg0) + ')"' : '') + '>' + (lg0 ? '' : esc((gymName || 'G').charAt(0))) + '</div><b>' + esc(gymName) + (inf.subtitle ? '<small style="display:block;color:var(--mut);font-weight:600;font-size:.78rem">' + esc(inf.subtitle) + '</small>' : '') + '</b><button class="ib" id="rf">تحديث</button><button class="ib" id="lo">خروج</button></div>' +
+      '<div id="netbar" style="display:none"></div><div class="hero"><button class="avatar" id="chg" ' + av + ' aria-label="تغيير الصورة">' + (ph0 ? '' : esc((m.name || '?').charAt(0))) + '<i>📷</i></button><div><div class="hi">' + (hr < 12 ? 'صباح الخير' : hr < 18 ? 'أهلاً بيك' : 'مساء الخير') + ' يا ' + esc(first) + ' 👋</div><div class="nm">' + esc(m.name) + '</div><div class="mot">' + mot + '</div><div class="chips"><span class="chip ' + st.k + '">' + esc(st.t) + '</span><span class="chip num">كود #' + esc(m.id) + '</span><span class="chip">🕒 آخر تحديث ' + agoTxt(snapAt) + '</span>' + (m.plan ? '<span class="chip">' + esc(m.plan) + '</span>' : '') + '</div></div></div>' +
       (inf.notice ? '<div class="alert warn"><span>📢 ' + esc(inf.notice) + '</span></div>' : '') + (st.k !== 'ok' && left != null ? '<div class="alert ' + st.k + '"><span>' + (left < 0 ? 'اشتراكك خلص يوم ' + endTxt + '. جدّد دلوقتي وكمّل تمرينك' + priceTxt + '.' : (left === 0 ? 'النهارده آخر يوم في اشتراكك' : 'اشتراكك بينتهي يوم ' + endTxt + ' (باقي ' + left + ' يوم)') + '. جدّد قبل ما يفوتك يوم' + priceTxt + '.') + '</span><button class="btn" data-k="renewal">جدّد اشتراكك</button></div>' : '') +
       qrBox(m) + '<div class="grid">' +
       '<div class="box s7"><div class="flip' + (cardFlip ? ' on' : '') + '" id="flip" role="button" tabindex="0" aria-label="اقلب الكارنيه"><div class="fi"><img class="cardimg face" id="cardImg" alt="وش الكارنيه"' + (cardCache.url ? ' src="' + cardCache.url + '"' : '') + '><img class="cardimg face bk" id="cardBack" alt="ضهر الكارنيه وعليه الكيو آر"' + (backCache.url ? ' src="' + backCache.url + '"' : '') + '></div></div><button class="link" id="flb" style="display:block;margin:12px auto 0">' + (cardFlip ? '↩️ ارجع لوش الكارنيه' : '🔄 اقلب الكارنيه عشان تظهر الكيو آر') + '</button><div class="tools"><button class="btn" id="dl">⬇️ تحميل الكارنيه</button><button class="btn ghost" id="prt">🖨️ طباعة الكارنيه</button><button class="btn ghost" id="chg2">📷 غيّر صورتي</button><button class="btn ghost" id="shr">📤 شارك الكارنيه</button></div><div style="margin-top:14px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap"><span class="sub" style="margin:0">لغة الكارنيه</span><span class="seg"><button data-l="en" class="' + (cardLang === 'en' ? 'on' : '') + '">English</button><button data-l="ar" class="' + (cardLang === 'ar' ? 'on' : '') + '">عربي</button></span></div><div style="text-align:center">' + (cardLang === 'en' ? '<button class="link" id="en">✏️ تعديل الاسم اللي على الكارنيه (' + esc(enName(m)) + ')</button>' : '') + '</div></div>' +
@@ -633,6 +678,7 @@ window.gmQR = function (text) {
     })();
     document.getElementById('qrt').onclick = openQR; document.getElementById('qsv').onclick = saveQR; document.getElementById('qsh').onclick = shareQR;
     document.getElementById('qfc').onchange = function () { try { localStorage.setItem('mp_qf_' + slug, this.checked ? '1' : '0'); } catch (e) {} toast(this.checked ? 'تمام — هيفتح على الكيو ار كل مرة' : 'اتلغى فتح الكيو ار تلقائي'); };
+    paintNet();
     if (!qrShown && qf()) { qrShown = true; setTimeout(openQR, 80); } else qrShown = true;
     nudge();
   }
@@ -719,31 +765,36 @@ window.gmQR = function (text) {
   }
 
   setInterval(function () { if (token && me && !document.hidden && !document.querySelector('.ov')) load(); }, 20000);
-  window.addEventListener('online', function () { if (token && me && !document.querySelector('.ov')) load(); });
+  window.addEventListener('online', function () { syncing = true; paintNet(); if (token && me && !document.querySelector('.ov')) load(); else sync(); });
+  window.addEventListener('offline', function () { offline = true; syncing = false; paintNet(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && token && me && !document.querySelector('.ov')) load(); });
+  window.addEventListener('pageshow', function () { if (token && me && !document.querySelector('.ov')) load(); });
+  window.addEventListener('focus', function () { if (token && me && !document.querySelector('.ov')) load(); });
   setTimeout(function () { if (app.querySelector('.spin')) retryView('التحميل واخد وقت'); }, 25000);
   if (!slug) { app.innerHTML = '<h1>الرابط ناقص</h1><p class="sub">اطلب من الجيم رابط البوابة الصحيح.</p>'; return; }
-  var snap0 = readSnap(), tk0 = sget(TK);
-  var hasKeyInUrl = /[#&]k=[0-9a-f]{32,64}/i.test(location.hash || '');
-  if (hasKeyInUrl) { snap0 = null; tk0 = null; }
-  if (snap0 && tk0 && !navigator.onLine) { goOffline(snap0); return; }
-  rpc('portal_gym', { p_slug: slug }, snap0 ? 1 : undefined, snap0 ? 4500 : undefined).then(function (g) {
-    if (g.error === 'net') { if (snap0 && tk0) { goOffline(snap0); return; } retryView(); return; }
-    if (g.error) { app.innerHTML = '<h1>الجيم غير متاح</h1><p class="sub">' + esc(err(g)) + '</p>'; return; }
-    gymName = g.name; gymLogo = g.logo || ''; token = sget(TK);
-    window.__mpInfo = { gym: gymName, logo: gymLogo, name: '' }; try { window.dispatchEvent(new Event('mpinfo')); } catch (e) {}
-    var km = (location.hash || '').match(/[#&]k=([0-9a-f]{32,64})/i);
-    if (km) {
-      var key0 = km[1].toLowerCase();
-      rpc('portal_magic', { p_slug: slug, p_key: key0 }, 2).then(function (r) {
-        if (r.token) { token = r.token; sset(TK, token); sset('mp_key_' + slug, key0); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} load(); }
-        else if (r.error === 'net') { retryView('مفيش اتصال بالإنترنت دلوقتي'); }   // اللينك سليم، النت بس هو المشكلة: نسيب اللينك في العنوان ونعيد المحاولة
-        else { sdel(TK); sdel('mp_key_' + slug); sdel('mp_snap_' + slug); token = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} authView('اللينك ده مش متعرّف عندنا دلوقتي (ممكن رقمك اتغيّر في الجيم أو بياناتك اتعدّلت). ادخل برقم موبايلك وكودك، أو اطلب لينك جديد من الجيم.'); }
-      });
-      return;
-    }
-    if (token) load(); else authView();
-  }).catch(function () { if (snap0 && tk0) goOffline(snap0); else retryView(); });
+  var snap0 = readSnap(), km0 = (location.hash || '').match(/[#&]k=([0-9a-f]{32,64})/i), key0 = km0 ? km0[1].toLowerCase() : null;
+  if (snap0) goOffline(snap0, true);   // 1) نعرض النسخة المحفوظة فورًا: الصفحة تفتح من غير ما نستنى أي طلب شبكة
+  sync();                              // 2) وبعدين نحدّث من السحابة لما النت يبقى موجود
+  function sync() {
+    rpc('portal_gym', { p_slug: slug }, snap0 ? 1 : undefined, snap0 ? 6000 : undefined).then(function (g) {
+      if (g.error === 'net') { if (snap0 || me) { offline = true; syncing = false; paintNet(); return; } retryView(); return; }
+      if (g.error) {
+        if (snap0 || me) { offline = false; syncing = false; paintNet(); toast('مش قادرين نحدّث بيانات الجيم دلوقتي'); return; }
+        app.innerHTML = '<h1>الجيم غير متاح</h1><p class="sub">' + esc(err(g)) + '</p>'; return;
+      }
+      gymName = g.name; gymLogo = g.logo || ''; token = sget(TK);
+      window.__mpInfo = { gym: gymName, logo: gymLogo, name: '' }; try { window.dispatchEvent(new Event('mpinfo')); } catch (e) {}
+      if (key0) {
+        rpc('portal_magic', { p_slug: slug, p_key: key0 }, 2).then(function (r) {
+          if (r.token) { token = r.token; sset(TK, token); sset('mp_key_' + slug, key0); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} load(); }
+          else if (r.error === 'net') { offline = true; syncing = false; paintNet(); }   // اللينك سليم والنت هو المشكلة: نسيب اللينك في العنوان ونعيد المحاولة بعدين
+          else { sdel(TK); sdel('mp_key_' + slug); token = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} authView('اللينك ده مش متعرّف عندنا دلوقتي (ممكن رقمك اتغيّر في الجيم أو بياناتك اتعدّلت). ادخل برقم موبايلك وكودك، أو اطلب لينك جديد من الجيم.'); }
+        });
+        return;
+      }
+      if (token) load(); else if (!me) authView(); else load();
+  }).catch(function () { if (snap0 || me) { offline = true; syncing = false; paintNet(); } else retryView(); });
+  }
 })();
 </script>
 <script>
@@ -1008,19 +1059,11 @@ window.gmQR = function (text) {
 
 </script>
 <script>
-/* ===== أوفلاين: تسجيل السيرفس ووركر + حفظ الصفحة والخطوط ===== */
+/* ===== أوفلاين: تسجيل السيرفس ووركر (هو اللي بيحفظ الصفحة والخطوط والأيقونات) ===== */
 (function () {
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function () {
-      if (!window.caches) return;
-      var key = new Request(location.origin + location.pathname);
-      caches.open('gm-member-v1').then(function (c) { return fetch(location.pathname + location.search, { cache: 'reload' }).then(function (r) { if (r && r.ok) return c.put(key, r); }); }).catch(function () {});
-      var l = document.querySelector('link[href*="fonts.googleapis.com"][rel="stylesheet"]'); if (!l) return;   // نسخّن الخطوط عشان تظهر أوفلاين
-      fetch(l.href).then(function (r) { return r.text(); }).then(function (css) {
-        (css.match(/https:\/\/fonts\.gstatic\.com[^)'"\s]+/g) || []).slice(0, 24).forEach(function (u) { fetch(u).catch(function () {}); });
-      }).catch(function () {});
-    }).catch(function () {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function (e) { console.warn('sw', e); });
   });
 })();
 </script>
