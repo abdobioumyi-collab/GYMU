@@ -1369,7 +1369,7 @@ body.custom-brand #gateLogoIconDefault{display:none!important}
    بيفتح البرنامج في أي وقت.
    ============================================================ */
 .gww{
-  position:fixed;inset:0;z-index:9500;
+  position:fixed;inset:0;z-index:2147483700;
   display:flex;align-items:center;justify-content:center;
   padding:0;overflow:hidden;
   background:#150a38;
@@ -1378,6 +1378,9 @@ body.custom-brand #gateLogoIconDefault{display:none!important}
   opacity:0;transition:opacity .35s ease;
 }
 .gww.on{opacity:1}
+/* الشاشة بتغطي البرنامج كله: مفيش سبليش ولا لوجين وراها */
+body.gm-welcome-up #shRoot,
+body.gm-welcome-up #gmSplash{display:none!important}
 .gww.bye{opacity:0;pointer-events:none}
 .gww-bg{
   position:absolute;inset:0;
@@ -9493,6 +9496,7 @@ window.__gmShellRun = function () {
     installFirebaseShim(g.id, state.userId);
     applyOnboarding(g.id);
     window.__GYM = { id: g.id, name: g.name, slug: g.slug, role: row.role, canWrite: sub.write, layout: g.layout_mode || 'split', support: !!row.support };
+    try { if (window.__gmWelcome && window.__gmWelcome.maybeShow) window.__gmWelcome.maybeShow(); } catch (e) {}
     document.title = g.name;
     try { if (window.__gmAdmApply) window.__gmAdmApply(); } catch (e) {}
     document.body.classList.add('gym-running');
@@ -10021,7 +10025,22 @@ window.__gmShellRun = function () {
       throw e;
     }).then(function (rows) {
       state.rows = rows;
-      if (!state.rows.length) { showCreate(); return; }
+      if (!state.rows.length) {
+        /* مفيش جيم لسه: الترحيب بيظهر هنا قبل شاشة المميزات وقبل المعالج،
+           ومربوط بالحساب بس مش بالجيم. */
+        (function () {
+          var tries = 0;
+          (function waitWelcomeNew() {
+            if (window.__gmWelcome && window.__gmWelcome.gateNew) {
+              try { window.__gmWelcome.gateNew(function () { showCreate(); }); return; }
+              catch (e) { console.error(e); }
+            }
+            if (++tries > 50) { showCreate(); return; }
+            setTimeout(waitWelcomeNew, 100);
+          })();
+        })();
+        return;
+      }
       var force = false; try { force = sessionStorage.getItem('sh_force_picker') === '1'; sessionStorage.removeItem('sh_force_picker'); } catch (e) {}
       var pick = null;
       if (openGymId) pick = state.rows.filter(function (x) { return x.gyms.id === openGymId; })[0];
@@ -10029,7 +10048,21 @@ window.__gmShellRun = function () {
         if (state.rows.length === 1) pick = state.rows[0];
         else { var last = RawLS.get.call(localStorage, 'sh_last_gym'); pick = state.rows.filter(function (x) { return x.gyms.id === last; })[0]; }
       }
-      if (pick) startGym(pick); else renderPicker();
+      if (pick) {
+        /* الترحيب لازم يظهر قبل أي حاجة من البرنامج. لو ملفه لسه ما اتحمّلش
+           بنستناه لحظة (هو في نفس الصفحة) بدل ما نفتح البرنامج تحته. */
+        (function () {
+          var tries = 0;
+          (function waitWelcome() {
+            if (window.__gmWelcome && window.__gmWelcome.gate) {
+              try { window.__gmWelcome.gate(pick.gyms.id, function () { startGym(pick); }); return; }
+              catch (e) { console.error(e); }
+            }
+            if (++tries > 50) { startGym(pick); return; }
+            setTimeout(waitWelcome, 100);
+          })();
+        })();
+      } else renderPicker();
     });
   }
 
@@ -17141,7 +17174,7 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
   if (window.__gmWelcome) return;
 
   var C = 2 * Math.PI * 45; // 282.74
-  var audio = null, shown = false, started = false, ended = false;
+  var audio = null, shown = false, started = false, ended = false, onDone = null;
   var flagKey = null;
 
   // علامة GYM U نفسها اللي البرنامج شايلها (شاشة الدخول). بناخدها بدري
@@ -17263,6 +17296,10 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
     setTimeout(function () { w.style.display = 'none'; w.classList.remove('on', 'bye', 'playing', 'hinting'); }, 360);
     if (mark && flagKey) { try { localStorage.setItem(flagKey, '1'); } catch (e) {} }
     shown = false;
+    var cb = onDone; onDone = null;
+    if (cb) { try { cb(); } catch (e) { console.error(e); } }
+    // نشيل الغطا بعد ما البرنامج يبدأ يرسم نفسه
+    setTimeout(function () { try { document.body.classList.remove('gm-welcome-up'); } catch (e) {} }, 420);
   }
 
   function show(opts) {
@@ -17270,6 +17307,7 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
     var w = root();
     if (!w || shown) return;
     fill();
+    try { document.body.classList.add('gm-welcome-up'); } catch (e) {}
     w.style.display = 'flex';
     // frame التالي عشان الأنيميشن يشتغل
     requestAnimationFrame(function () { w.classList.add('on'); });
@@ -17280,9 +17318,66 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
     if (opts.autoplay !== false) setTimeout(tryPlay, 260);
   }
 
+  function keyFor(gid) {
+    // المفتاح للجيم + الحساب: نفس الجهاز بحساب جوجل تاني لازم يشوف الشاشة.
+    // لو الحساب لسه مش معروف بنرجع لمفتاح الجيم بس.
+    gid = gid || '';
+    var uid = '';
+    try {
+      var u = JSON.parse(localStorage.getItem('sh_cache_user') || '{}');
+      uid = (u && (u.id || u.uid)) || '';
+    } catch (e) {}
+    var base = 'gm_welcome_done' + (gid ? '_' + String(gid).slice(0, 12) : '');
+    return base + (uid ? '_' + String(uid).slice(0, 6) : '');
+  }
+
   function flagFor() {
-    var gid = (window.__GYM && window.__GYM.id) || '';
-    return 'gm_welcome_done' + (gid ? '_' + String(gid).slice(0, 12) : '');
+    return keyFor((window.__GYM && window.__GYM.id) || '');
+  }
+
+  /* بتتنادى من مسار الدخول نفسه، قبل أي رسم للبرنامج. لو الشاشة مطلوبة
+     بتظهر وبتستنى لحد ما يدوس "يلا نبدأ"، وبعدها بتكمل (cb).
+     لو الحساب شافها قبل كده بتكمل على طول من غير ما تظهر. */
+  /* مفتاح الحساب لوحده: للحساب اللي لسه معندوش جيم خالص */
+  function keyNew() {
+    var uid = '';
+    try {
+      var u = JSON.parse(localStorage.getItem('sh_cache_user') || '{}');
+      uid = (u && (u.id || u.uid)) || '';
+    } catch (e) {}
+    return 'gm_welcome_done_new' + (uid ? '_' + String(uid).slice(0, 6) : '');
+  }
+
+  /* بتتنادى من مسار الدخول لما الحساب يكون من غير جيم: بتظهر قبل شاشة
+     المميزات وقبل معالج الإنشاء، وبتكمل (cb) بعد ما يدوس "يلا نبدأ". */
+  function gateNew(cb) {
+    var k = keyNew(), done = false;
+    try { done = localStorage.getItem(k) === '1'; } catch (e) {}
+    if (done || !root()) { if (cb) { try { cb(); } catch (e) { console.error(e); } } return; }
+    flagKey = k;
+    onDone = function () {
+      try { sessionStorage.setItem('gm_welcome_new_seen', '1'); } catch (e) {}
+      if (cb) { try { cb(); } catch (e) { console.error(e); } }
+    };
+    show({ autoplay: true });
+  }
+
+  function gate(gid, cb) {
+    var k = keyFor(gid), done = false;
+    try { done = localStorage.getItem(k) === '1'; } catch (e) {}
+    /* لو نفس الجلسة شافت ترحيب الحساب الجديد (قبل ما يعمل جيم)، مش هنكرره
+       له تاني أول ما الجيم يتعمل. بنسجّل علامة الجيم عشان ما يتكررش بعدين. */
+    var seenNew = false;
+    try { seenNew = sessionStorage.getItem('gm_welcome_new_seen') === '1'; } catch (e) {}
+    if (!done && seenNew) {
+      try { sessionStorage.removeItem('gm_welcome_new_seen'); } catch (e) {}
+      try { localStorage.setItem(k, '1'); } catch (e) {}
+      done = true;
+    }
+    if (done || !root()) { if (cb) { try { cb(); } catch (e) { console.error(e); } } return; }
+    flagKey = k;
+    onDone = cb || null;
+    show({ autoplay: true });
   }
 
   function maybeShow() {
@@ -17305,7 +17400,7 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
     });
   }
 
-  window.__gmWelcome = { show: show, hide: hide, maybeShow: maybeShow, audio: function () { return ensureAudio(); } };
+  window.__gmWelcome = { show: show, hide: hide, maybeShow: maybeShow, gate: gate, gateNew: gateNew, audio: function () { return ensureAudio(); } };
 
   function boot() {
     if (!$('gmWelcome')) return;
@@ -17437,6 +17532,177 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
   else boot();
   setTimeout(boot, 1500);
   setTimeout(boot, 4000);
+})();
+</script>
+<script id="gmTourJs">/* ============================================================
+   GYM U — جولة شاشة الأقسام (أول مرة، 3 خطوات، سريعة)
+   بتظهر مرة واحدة لكل حساب، أول ما شاشة الأقسام تظهر
+   (بعد ما شاشة الترحيب تتقفل، أو على طول لو الترحيب اتخطى).
+   ============================================================ */
+(function () {
+  'use strict';
+  if (window.__gmGateTour) return;
+
+  var STEPS = [
+    { sel: '.gate-big-men',   t: 'كل مشتركين الرجالي هنا، وكابتن الرجالة بيخش من هنا' },
+    { sel: '.gate-big-women', t: 'والبنات هنا كمان، وكابتن البنات بيخش من هنا' },
+    { sel: '.gate-admin-btn', t: 'والإدارة دي بتاعتك انت، من هنا بتدير كل حاجة في الجيم' }
+  ];
+
+  var CSS = '' +
+    '#gmGateTour{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483000;direction:rtl;' +
+      'font-family:Cairo,Tahoma,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;' +
+      '-webkit-user-select:none;animation:gtFade .2s ease both}' +
+    '@keyframes gtFade{from{opacity:0}to{opacity:1}}' +
+    '@keyframes gtUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}' +
+    '#gmGateTour .gt-spot{position:absolute;border-radius:28px;pointer-events:none;' +
+      'box-shadow:0 0 0 2000px rgba(10,6,26,.62),0 0 0 1.5px rgba(255,255,255,.92) inset;' +
+      'transition:left .22s cubic-bezier(.2,.8,.2,1),top .22s cubic-bezier(.2,.8,.2,1),' +
+      'width .22s cubic-bezier(.2,.8,.2,1),height .22s cubic-bezier(.2,.8,.2,1)}' +
+    '#gmGateTour .gt-glow{position:absolute;border-radius:28px;pointer-events:none;' +
+      'box-shadow:0 0 0 3px rgba(255,255,255,.10),0 0 34px 8px rgba(255,255,255,.26),' +
+      '0 26px 70px -8px rgba(106,43,220,.6);' +
+      'transition:left .22s cubic-bezier(.2,.8,.2,1),top .22s cubic-bezier(.2,.8,.2,1),' +
+      'width .22s cubic-bezier(.2,.8,.2,1),height .22s cubic-bezier(.2,.8,.2,1)}' +
+    '#gmGateTour .gt-sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg-card,#fff);' +
+      'border-radius:26px 26px 0 0;padding:19px 20px 16px;' +
+      'padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));' +
+      'box-shadow:0 -1px 0 rgba(12,7,32,.05),0 -20px 54px -20px rgba(10,6,26,.7);' +
+      'animation:gtUp .26s cubic-bezier(.2,.8,.2,1) both;overflow:hidden}' +
+    '#gmGateTour .gt-sheet::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;' +
+      'background:linear-gradient(90deg,#6a2bdc,#ff4f93)}' +
+    '#gmGateTour .gt-t{font:900 15px/1.62 Cairo,sans-serif;color:var(--text-main,#1d1544);' +
+      'letter-spacing:-.15px}' +
+    '#gmGateTour .gt-row{display:flex;align-items:center;justify-content:space-between;margin-top:15px}' +
+    '#gmGateTour .gt-dots{display:flex;gap:6px;align-items:center}' +
+    '#gmGateTour .gt-dots i{width:5px;height:5px;border-radius:99px;background:rgba(106,43,220,.16);' +
+      'transition:width .22s ease,background .22s ease}' +
+    '#gmGateTour .gt-dots i.on{width:22px;background:linear-gradient(90deg,#6a2bdc,#ff4f93)}' +
+    '#gmGateTour .gt-skip{font:800 12.5px/1 Cairo,sans-serif;color:var(--text-muted,#8b84a8);' +
+      'background:none;border:0;padding:9px 4px;margin:-9px 0;cursor:pointer;opacity:.85}' +
+    '#gmGateTour .gt-sheet.gt-float{left:14px;right:14px;border-radius:22px;' +
+      'box-shadow:0 18px 44px -16px rgba(10,6,26,.6),0 0 0 1px rgba(12,7,32,.04)}' +
+    '#gmGateTour .gt-sheet.gt-float::before{border-radius:22px 22px 0 0}' +
+    '@media(prefers-reduced-motion:reduce){#gmGateTour,#gmGateTour .gt-sheet{animation:none}' +
+      '#gmGateTour .gt-spot,#gmGateTour .gt-glow{transition:none}}';
+
+  var running = false, finished = false;
+
+  function q(s) { return document.querySelector(s); }
+  function shown(el) {
+    if (!el) return false;
+    var st = getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 40 && r.height > 40;
+  }
+  function uid6() {
+    try { var u = JSON.parse(localStorage.getItem('sh_cache_user') || '{}'); return String((u && (u.id || u.uid)) || '').slice(0, 6); } catch (e) { return ''; }
+  }
+  function key() { var u = uid6(); return 'gm_tour_gate_done' + (u ? '_' + u : ''); }
+  function seen() { try { return localStorage.getItem(key()) === '1'; } catch (e) { return true; } }
+  function mark() { try { localStorage.setItem(key(), '1'); } catch (e) {} }
+
+  /* شاشة الأقسام ظاهرة ومفيش حاجة فوقها */
+  function gateReady() {
+    if (!document.body.classList.contains('gym-running')) return false;
+    if (document.body.classList.contains('gm-welcome-up')) return false;
+    var w = document.getElementById('gmWelcome');
+    if (w && getComputedStyle(w).display !== 'none') return false;
+    var ov = document.querySelector('.cap-overlay');
+    if (ov && getComputedStyle(ov).display !== 'none') return false;
+    var g = document.getElementById('gateScreen');
+    return !!g && getComputedStyle(g).display !== 'none' && g.getBoundingClientRect().height > 200;
+  }
+
+  function run(steps) {
+    running = true;
+    var root = document.createElement('div'); root.id = 'gmGateTour';
+    var st = document.createElement('style'); st.textContent = CSS; root.appendChild(st);
+
+    var glow = document.createElement('div'); glow.className = 'gt-glow';
+    var spot = document.createElement('div'); spot.className = 'gt-spot';
+    var sheet = document.createElement('div'); sheet.className = 'gt-sheet';
+    var tx = document.createElement('div'); tx.className = 'gt-t';
+    var row = document.createElement('div'); row.className = 'gt-row';
+    var dots = document.createElement('div'); dots.className = 'gt-dots';
+    var skip = document.createElement('button'); skip.type = 'button'; skip.className = 'gt-skip'; skip.textContent = 'تخطي';
+    steps.forEach(function () { dots.appendChild(document.createElement('i')); });
+    row.appendChild(dots); row.appendChild(skip);
+    sheet.appendChild(tx); sheet.appendChild(row);
+    root.appendChild(glow); root.appendChild(spot); root.appendChild(sheet);
+    document.body.appendChild(root);
+
+    var i = 0;
+    function place() {
+      var el = q(steps[i].sel);
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      spot.style.left = (r.left - 5) + 'px'; spot.style.top = (r.top - 5) + 'px';
+      spot.style.width = (r.width + 10) + 'px'; spot.style.height = (r.height + 10) + 'px';
+      glow.style.left = spot.style.left; glow.style.top = spot.style.top;
+      glow.style.width = spot.style.width; glow.style.height = spot.style.height;
+      tx.textContent = steps[i].t;
+      for (var k = 0; k < dots.children.length; k++) dots.children[k].className = (k === i ? 'on' : '');
+      placeSheet(r);
+    }
+    /* الموبايل: شيت ملزوق تحت. الديسكتوب: كارت صغير جانب العنصر */
+    function placeSheet(r) {
+      var sh;
+      sheet.className = 'gt-sheet';
+      sheet.style.left = ''; sheet.style.right = ''; sheet.style.width = '';
+      sheet.style.top = ''; sheet.style.bottom = '';
+      if (window.innerWidth >= 760) {
+        var sw = Math.min(420, window.innerWidth - 48);
+        sheet.className = 'gt-sheet gt-float';
+        sheet.style.width = sw + 'px';
+        /* كارت عايم في الركن، بعيد عن الكروت المضاءة */
+        sheet.style.right = 'auto'; sheet.style.top = 'auto';
+        sheet.style.left = (window.innerWidth - sw - 24) + 'px';
+        sheet.style.bottom = '24px';
+      } else {
+        sh = sheet.offsetHeight || 120;
+        if ((r.bottom + 5 + 14 + sh) <= window.innerHeight - 4) {
+          sheet.style.bottom = '0px';
+        } else {
+          sheet.className = 'gt-sheet gt-float';
+          sheet.style.top = Math.max(10, r.top - 5 - sh - 14) + 'px';
+        }
+      }
+    }
+    /* القياس الأول ممكن يكون قبل ما الشاشة تستقر (خطوط/أنيميشن)، فبنعيد القياس */
+    [0, 120, 320, 700, 1400].forEach(function (ms) { setTimeout(function () { if (running) place(); }, ms); });
+    window.addEventListener('resize', function () { if (running) place(); });
+    function close() {
+      mark(); finished = true; running = false;
+      root.remove();
+    }
+    function next() {
+      if (i >= steps.length - 1) { close(); return; }
+      i++; place();
+    }
+    root.addEventListener('click', next);
+    skip.addEventListener('click', function (e) { e.stopPropagation(); close(); });
+    place();
+    window.__gmGateTour = { next: next, close: close, step: function () { return i; } };
+  }
+
+  function tick() {
+    if (running || finished || seen()) return;
+    var G = window.__GYM;
+    if (!G || !G.id) return;
+    /* الجولة دي لصاحب الجيم: كلام "الإدارة دي بتاعتك لوحدك" مالوش معنى لغيره */
+    if (G.role !== 'owner') return;
+    if (!gateReady()) return;
+    var steps = STEPS.filter(function (s) { return shown(q(s.sel)); });
+    if (!steps.length) return;
+    run(steps);
+  }
+
+  window.__gmGateTour = window.__gmGateTour || null;
+  setInterval(tick, 400);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(tick, 600); });
+  else setTimeout(tick, 600);
 })();
 </script>
 </body>
