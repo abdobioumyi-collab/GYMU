@@ -8754,7 +8754,7 @@ window.__gmShellRun = function () {
     var NSK = 'g' + String(gymId).replace(/-/g, '').slice(0, 16) + '__';
     var PK = 'sh_pending_' + gymId, flushing = false;
     var LOK = 'sh_last_ok_' + gymId;
-    var CS = { inflight: 0, lastOk: +(RawLS.get.call(localStorage, LOK) || 0), lastErr: '' };
+    var CS = { inflight: 0, lastOk: +(RawLS.get.call(localStorage, LOK) || 0), lastErr: '', lastCode: '' };
     function cloudEmit() { try { window.dispatchEvent(new CustomEvent('gm-cloud')); } catch (e) {} }
     var pending = cacheGet(PK) || {};
     function savePending() { if (Object.keys(pending).length) cacheSet(PK, pending); else { try { RawLS.rem.call(localStorage, PK); } catch (e) {} } cloudEmit(); }
@@ -8766,14 +8766,14 @@ window.__gmShellRun = function () {
         if (r.error) {
           if (isNetErr(r.error)) markPending(rows);
           if (r.error.code === '42501') r.error.message = 'الاشتراك منتهي أو مفيش صلاحية كتابة — البيانات معروضة للاطلاع فقط.';
-          CS.lastErr = String(r.error.message || r.error.code || r.error); cloudEmit();
+          CS.lastErr = String(r.error.message || r.error.code || r.error); CS.lastCode = String(r.error.code || r.error.status || ''); cloudEmit();
           throw r.error;
         }
-        CS.lastErr = ''; CS.lastOk = Date.now();
+        CS.lastErr = ''; CS.lastCode = ''; CS.lastOk = Date.now();
         try { RawLS.set.call(localStorage, LOK, String(CS.lastOk)); } catch (e) {}
         var had = false; rows.forEach(function (x) { if (pending[x.key]) { delete pending[x.key]; had = true; } });
         if (had) savePending(); else cloudEmit();
-      }, function (e) { CS.inflight--; markPending(rows); CS.lastErr = String((e && e.message) || e); cloudEmit(); throw e; });
+      }, function (e) { CS.inflight--; markPending(rows); CS.lastErr = String((e && e.message) || e); CS.lastCode = String((e && (e.code || e.status)) || ''); cloudEmit(); throw e; });
     }
     // رفع أي بيانات اتسجلت أوفلاين (بنقرا آخر نسخة من الجهاز وقت الرفع)
     function flushPending() {
@@ -17941,6 +17941,162 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
   setInterval(tick, 400);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(tick, 600); });
   else setTimeout(tick, 600);
+})();
+</script>
+<!-- ===== gm-upbar: شريط أحمر ثابت لما الرفع على السحابة يقف ===== -->
+<style id="gmUpBarCss">
+#gmUpBar{position:fixed;z-index:5080;left:50%;top:calc(env(safe-area-inset-top,0px) + var(--gmoff,84px));transform:translateX(-50%) translateY(-8px);width:min(calc(100vw - 20px),1000px);box-sizing:border-box;display:none;align-items:center;gap:10px;padding:10px 12px;border-radius:18px;direction:rtl;font-family:'Cairo',Tahoma,sans-serif;color:#fff;background:linear-gradient(135deg,#e5233d,#ad0f1d);border:1px solid rgba(255,255,255,.30);box-shadow:0 16px 34px -14px rgba(150,8,20,.75),inset 0 1px 0 rgba(255,255,255,.28);opacity:0;transition:opacity .22s,transform .22s}
+#gmUpBar.on{display:flex;opacity:1;transform:translateX(-50%) translateY(0)}
+#gmUpBar .gmub-ic{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:rgba(255,255,255,.18)}
+#gmUpBar .gmub-ic svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#gmUpBar .gmub-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+#gmUpBar b{display:block;font:900 .88rem/1.3 'Cairo',Tahoma,sans-serif;white-space:normal;overflow:hidden}
+#gmUpBar small{display:block;font:700 .72rem/1.4 'Cairo',Tahoma,sans-serif;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gmUpBar .gmub-btn{flex:none;border:0;cursor:pointer;padding:10px 14px;border-radius:12px;background:#fff;color:#b3121f;font:900 .8rem 'Cairo',Tahoma,sans-serif;box-shadow:0 6px 14px -8px rgba(0,0,0,.5);transition:transform .12s,opacity .2s;min-height:40px}
+#gmUpBar .gmub-btn:active{transform:scale(.96)}
+#gmUpBar .gmub-btn:disabled{opacity:.7;cursor:wait}
+@media(max-width:400px){#gmUpBar{gap:8px;padding:9px 10px;border-radius:16px}#gmUpBar .gmub-ic{width:26px;height:26px;border-radius:9px}#gmUpBar b{font-size:.84rem}#gmUpBar small{font-size:.68rem}#gmUpBar .gmub-btn{padding:9px 11px;font-size:.76rem}}
+/* نازل تحت البار العائم، وبيوسّع المساحة فوق المحتوى فمبيغطيش حاجة */
+body.gm-tb-on.gm-bn-on{padding-top:calc(env(safe-area-inset-top,0px) + var(--gmoff,84px) + var(--gm-bh,0px) + 8px)}
+body.gm-bn-on:not(.gm-tb-on){padding-top:calc(env(safe-area-inset-top,0px) + var(--gm-bh,0px) + 10px)}
+body:not(.gm-tb-on) #gmUpBar{top:calc(env(safe-area-inset-top,0px) + 8px)}
+html.gmb body.gm-tb-on #gmUpBar{top:calc(env(safe-area-inset-top,0px) + 10px)}
+html.gmb body.gm-tb-on.gm-bn-on{padding-top:calc(env(safe-area-inset-top,0px) + var(--gm-bh,0px) + 12px)}
+body.gm-tb-on.gm-bn-on #mainContentArea .top-actions-bar{top:calc(var(--gmoff,84px) + var(--gm-bh,0px))}
+body.gm-tb-on.gm-bn-on #adminDashboardArea>.top-actions-bar{top:calc(var(--gmoff,84px) + var(--gm-bh,0px) + 8px)}
+body.gm-tb-on.gm-bn-on #shRibbon.show{top:calc(env(safe-area-inset-top,0px) + var(--gmoff,84px) + var(--gm-bh,0px))}
+body.gm-tb-on.gm-bn-on #gateScreen#gateScreen{padding-top:calc(env(safe-area-inset-top,0px) + var(--gmoff,84px) + var(--gm-bh,0px) + 14px)!important}
+@media(prefers-reduced-motion:reduce){#gmUpBar{transition:none}}
+@media print{#gmUpBar{display:none!important}}
+</style>
+<div id="gmUpBar" dir="rtl" role="alert" aria-live="assertive">
+  <span class="gmub-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10.5v5"/><path d="M12 18.6h.01"/></svg></span>
+  <span class="gmub-tx"><b id="gmubTitle"></b><small id="gmubSub"></small></span>
+  <button type="button" id="gmubBtn" class="gmub-btn">ارفع تاني</button>
+</div>
+<script id="gmUpBarJs">
+(function () {
+  if (window.__gmUpBar) return; window.__gmUpBar = true;
+  var BAR = document.getElementById('gmUpBar');
+  var TT = document.getElementById('gmubTitle'), SUB = document.getElementById('gmubSub'), BTN = document.getElementById('gmubBtn');
+  if (!BAR || !TT || !SUB || !BTN) return;
+  var BODY = document.body, HTML = document.documentElement;
+  var STUCK = 3600000, GRACE = 8000, SHELL = ['shLoading', 'shLogin', 'shCreate', 'shPicker', 'shKing'];
+  var mode = '', errSince = 0, pendSince = 0, busy = false, lastH = 0;
+
+  function cloud() { return window.__gmCloud || null; }
+  function shellOn() {
+    for (var i = 0; i < SHELL.length; i++) { var e = document.getElementById(SHELL[i]); if (e && !e.hidden) return true; }
+    return false;
+  }
+  function ago(ms) {
+    if (ms < 60000) return 'من لحظات';
+    var m = Math.floor(ms / 60000);
+    if (m < 60) return 'من ' + (m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : m <= 10 ? m + ' دقايق' : m + ' دقيقة');
+    var h = Math.floor(m / 60);
+    if (h < 24) return 'من ' + (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h <= 10 ? h + ' ساعات' : h + ' ساعة');
+    var d = Math.floor(h / 24);
+    return 'من ' + (d === 1 ? 'يوم' : d === 2 ? 'يومين' : d <= 10 ? d + ' أيام' : d + ' يوم');
+  }
+  // جلسة ميتة: 401 / 42501 (أو JWT منتهي)
+  function dead(st) {
+    var code = String(st.lastCode || ''), msg = String(st.lastErr || '');
+    if (code === '42501' || code === '401' || code === 'PGRST301') return true;
+    return /42501|\b401\b|jwt|invalid claim|permission denied/i.test(msg);
+  }
+  function compute() {
+    var c = cloud(); if (!c) return null;
+    if (shellOn()) return null;
+    var st = c.state || {}, p = 0, now = Date.now();
+    try { p = c.pendingCount() || 0; } catch (e) { p = 0; }
+    var lastOk = +st.lastOk || 0;
+    if (dead(st)) return { k: 'dead', p: p, lastOk: lastOk };
+    if (st.lastErr) { if (!errSince) errSince = now; } else errSince = 0;
+    if (p > 0) { if (!pendSince) pendSince = now; } else pendSince = 0;
+    if (st.lastErr && now - errSince >= GRACE) return { k: 'stuck', p: p, lastOk: lastOk };
+    var since = lastOk || pendSince;
+    if (p > 0 && since && now - since >= STUCK) return { k: 'stuck', p: p, lastOk: lastOk };
+    return null;
+  }
+  function fit() {
+    if (!BAR.classList.contains('on')) return;
+    var h = BAR.offsetHeight || 0;
+    if (!h || h === lastH) return;
+    lastH = h;
+    HTML.style.setProperty('--gm-bh', h + 'px');
+  }
+  function show(k, st) {
+    var sub = st.lastOk ? ('آخر رفع ناجح ' + ago(Date.now() - st.lastOk)) : 'مفيش رفع ناجح على الجهاز ده لسه';
+    if (st.p > 0) sub += ' · ' + st.p + (st.p === 1 ? ' تعديل مستني' : ' تعديلات مستنية');
+    if (k === 'dead') { TT.textContent = 'انتهت جلستك، سجّل الدخول تاني'; BTN.textContent = busy ? 'بنخرج…' : 'سجّل الدخول'; }
+    else { TT.textContent = 'فيه تعديلات مش مرفوعة من ساعة'; BTN.textContent = busy ? 'بنحاول…' : 'ارفع تاني'; }
+    SUB.textContent = sub;
+    BTN.disabled = busy;
+    if (mode !== k || !BAR.classList.contains('on')) {
+      mode = k;
+      BAR.classList.add('on');
+      BODY.classList.add('gm-bn-on');
+      requestAnimationFrame(fit);
+      setTimeout(fit, 400);
+      setTimeout(fit, 1500);
+    }
+  }
+  function hide() {
+    if (!BAR.classList.contains('on')) return;
+    mode = ''; lastH = 0;
+    BAR.classList.remove('on');
+    BODY.classList.remove('gm-bn-on');
+    HTML.style.removeProperty('--gm-bh');
+  }
+  function tick() {
+    var st = compute();
+    if (!st) { hide(); return; }
+    show(st.k, st);
+  }
+  // الجلسة ميتة: خروج فعلي ورجوع لشاشة الدخول (بنتخطى حارس "فيه تعديلات لسه ما اترفعتش")
+  function deadOut() {
+    if (busy) return;
+    busy = true; BTN.disabled = true; BTN.textContent = 'بنخرج…';
+    try { window.__gmForceOut = true; } catch (e) {}
+    var gone = false;
+    function go() {
+      if (gone) return; gone = true;
+      try { sessionStorage.removeItem('sh_force_picker'); } catch (e) {}
+      try { location.reload(); } catch (e) {}
+    }
+    try {
+      var sb = window.__gmSb;
+      if (sb && sb.auth && sb.auth.signOut) sb.auth.signOut().then(go, go); else go();
+    } catch (e) { go(); }
+    setTimeout(go, 3000);
+  }
+  function retry() {
+    if (busy) return;
+    var c = cloud(); if (!c) return;
+    busy = true; BTN.disabled = true; BTN.textContent = 'بنحاول…';
+    function done() { busy = false; BTN.disabled = false; tick(); }
+    var p = null;
+    try { if (typeof c.goOnline === 'function') c.goOnline(); } catch (e) {}
+    try { p = c.flush(); } catch (e) { p = null; }
+    Promise.resolve(p).then(function () {
+      return (typeof c.check === 'function') ? c.check() : null;
+    }, function () {
+      return (typeof c.check === 'function') ? c.check() : null;
+    }).then(done, done);
+    setTimeout(function () { if (busy) done(); }, 12000);
+  }
+  BTN.addEventListener('click', function () {
+    var st = compute();
+    if (st && st.k === 'dead') { deadOut(); return; }
+    retry();
+  });
+  ['gm-cloud', 'gm-cloud-recovered', 'online', 'offline', 'resize', 'orientationchange'].forEach(function (ev) {
+    window.addEventListener(ev, function () { setTimeout(tick, 60); });
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+  setInterval(tick, 4000);
+  setTimeout(tick, 800);
+  setTimeout(tick, 3000);
 })();
 </script>
 </body>
