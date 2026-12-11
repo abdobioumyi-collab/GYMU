@@ -2,7 +2,7 @@
    الفكرة: أول فتحة والنت شغال، بنحفظ الصفحتين + الأيقونات + الخطوط + مكتبات CDN.
    بعد كده الصفحتين بيفتحوا من الكاش (بدون نت)، والتحديث بييجي من الشبكة أول ما ترجع.
    ارفعه في نفس فولدر index.html و member.html بالظبط (اسمه sw.js). */
-var VER = 'v4', PAGE = 'gm-page-' + VER, FONTS = 'gm-fonts-' + VER, LIBS = 'gm-libs-' + VER;
+var VER = 'v5', PAGE = 'gm-page-' + VER, FONTS = 'gm-fonts-' + VER, LIBS = 'gm-libs-' + VER;
 var SHELL = ['./index.html', './member.html', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './push-handlers.js'];
 var CDN = [
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js',

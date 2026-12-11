@@ -17532,7 +17532,7 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
     try { if (audio && !audio.paused) audio.pause(); } catch (e) {}
     w.classList.add('bye');
     setTimeout(function () { w.style.display = 'none'; w.classList.remove('on', 'bye', 'playing', 'hinting'); }, 360);
-    if (mark && flagKey) { try { localStorage.setItem(flagKey, '1'); } catch (e) {} }
+    if (mark) markSeen(seenGid);
     shown = false;
     var cb = onDone; onDone = null;
     if (cb) { try { cb(); } catch (e) { console.error(e); } }
@@ -17556,77 +17556,134 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
     if (opts.autoplay !== false) setTimeout(tryPlay, 260);
   }
 
-  function keyFor(gid) {
-    // المفتاح للجيم + الحساب: نفس الجهاز بحساب جوجل تاني لازم يشوف الشاشة.
-    // لو الحساب لسه مش معروف بنرجع لمفتاح الجيم بس.
-    gid = gid || '';
-    var uid = '';
-    try {
-      var u = JSON.parse(localStorage.getItem('sh_cache_user') || '{}');
-      uid = (u && (u.id || u.uid)) || '';
-    } catch (e) {}
-    var base = 'gm_welcome_done' + (gid ? '_' + String(gid).slice(0, 12) : '');
-    return base + (uid ? '_' + String(uid).slice(0, 6) : '');
-  }
+  /* ---------- علامة "شاف الترحيب" ----------
+     بقت مربوطة بحساب صاحب الجيم نفسه في السيرفر (جدول gm_welcome_seen)،
+     مش بالجهاز ولا بالجيم. كاش محلي عشان الشاشة ما تلمعش وهي بتتحقق. */
+  var DB_TABLE = 'gm_welcome_seen';
+  var seenP = null;      /* نتيجة فحص السيرفر: true / false، وnull = لسه أو مش عارفين */
+  var seenGid = null;    /* الجيم اللي اتعرض عليه الترحيب، بيتسجل مع العلامة */
 
-  function flagFor() {
-    return keyFor((window.__GYM && window.__GYM.id) || '');
+  function uidNow() {
+    var u = '';
+    try { var x = JSON.parse(localStorage.getItem('sh_cache_user') || '{}'); u = (x && (x.id || x.uid)) || ''; } catch (e) {}
+    return u ? String(u) : '';
   }
-
-  /* بتتنادى من مسار الدخول نفسه، قبل أي رسم للبرنامج. لو الشاشة مطلوبة
-     بتظهر وبتستنى لحد ما يدوس "يلا نبدأ"، وبعدها بتكمل (cb).
-     لو الحساب شافها قبل كده بتكمل على طول من غير ما تظهر. */
-  /* مفتاح الحساب لوحده: للحساب اللي لسه معندوش جيم خالص */
-  function keyNew() {
-    var uid = '';
+  function emailNow() {
+    try { var x = JSON.parse(localStorage.getItem('sh_cache_user') || '{}'); return (x && x.email) || null; } catch (e) { return null; }
+  }
+  function seenKey() {
+    var u = uidNow();
+    return 'gm_welcome_seen_v3' + (u ? '_' + u.slice(0, 8) : '');
+  }
+  function localSeen() {
+    try { if (localStorage.getItem(seenKey()) === '1') return true; } catch (e) {}
+    /* علامات النسخة القديمة (كانت لكل جيم): لو موجودة لنفس الحساب يبقى شافه قبل كده */
     try {
-      var u = JSON.parse(localStorage.getItem('sh_cache_user') || '{}');
-      uid = (u && (u.id || u.uid)) || '';
+      var u = uidNow();
+      if (!u) return false;
+      var sfx = '_' + u.slice(0, 6);
+      if (localStorage.getItem('gm_welcome_done_new' + sfx) === '1') return true;
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf('gm_welcome_done_') === 0 && k.length > sfx.length && k.slice(-sfx.length) === sfx) return true;
+      }
     } catch (e) {}
-    return 'gm_welcome_done_new' + (uid ? '_' + String(uid).slice(0, 6) : '');
+    return false;
+  }
+  function db() {
+    var s = window.__gmSb;
+    return (s && !s.__stub && s.from) ? s : null;
+  }
+  /* بنسأل حساب صاحب الجيم نفسه. true = شافها، false = أول مرة، null = مش عارفين */
+  function checkSeen() {
+    if (seenP) return seenP;
+    var u = uidNow();
+    if (!u) return Promise.resolve(null);            /* الحساب لسه مش معروف */
+    if (localSeen()) {
+      seenP = Promise.resolve(true);
+      markDb(null);                                  /* نثبّتها في الحساب كمان */
+      return seenP;
+    }
+    var s = db();
+    if (!s) return Promise.resolve(null);            /* مفيش اتصال: نجرب بعدين */
+    seenP = s.from(DB_TABLE).select('user_id').eq('user_id', u).limit(1).then(function (r) {
+      if (!r || r.error) { seenP = null; return null; }
+      var hit = !!(r.data && r.data.length);
+      if (hit) { try { localStorage.setItem(seenKey(), '1'); } catch (e) {} }
+      return hit;
+    }, function () { seenP = null; return null; });
+    return seenP;
+  }
+  function markDb(gid) {
+    var u = uidNow(), s = db();
+    if (!u) return;
+    if (!s) { try { localStorage.setItem('gm_welcome_seen_pending', '1'); } catch (e) {} return; }
+    var row = { user_id: u, seen_at: new Date().toISOString(), email: emailNow(), first_gym_id: gid || null, source: 'app' };
+    s.from(DB_TABLE).upsert(row, { onConflict: 'user_id' }).then(function (r) {
+      try {
+        if (r && r.error) localStorage.setItem('gm_welcome_seen_pending', '1');
+        else localStorage.removeItem('gm_welcome_seen_pending');
+      } catch (e) {}
+    }, function () { try { localStorage.setItem('gm_welcome_seen_pending', '1'); } catch (e) {} });
+  }
+  function markSeen(gid) {
+    try { localStorage.setItem(seenKey(), '1'); } catch (e) {}
+    seenP = Promise.resolve(true);
+    markDb(gid || null);
+  }
+  /* بنستنى الفحص بحد أقصى ٢.٥ ثانية. لو مش عارفين منعرضش: الترحيب مش هيرجع تاني. */
+  function askSeen(cb) {
+    var done = false;
+    function fin(v) { if (done) return; done = true; cb(v === true); }
+    var t = setTimeout(function () { fin(null); }, 2500);
+    checkSeen().then(function (v) { clearTimeout(t); fin(v); }, function () { clearTimeout(t); fin(null); });
   }
 
   /* بتتنادى من مسار الدخول لما الحساب يكون من غير جيم: بتظهر قبل شاشة
      المميزات وقبل معالج الإنشاء، وبتكمل (cb) بعد ما يدوس "يلا نبدأ". */
   function gateNew(cb) {
-    var k = keyNew(), done = false;
-    try { done = localStorage.getItem(k) === '1'; } catch (e) {}
-    if (done || !root()) { if (cb) { try { cb(); } catch (e) { console.error(e); } } return; }
-    flagKey = k;
-    onDone = function () {
-      try { sessionStorage.setItem('gm_welcome_new_seen', '1'); } catch (e) {}
-      if (cb) { try { cb(); } catch (e) { console.error(e); } }
-    };
-    show({ autoplay: true });
+    if (!root()) { if (cb) { try { cb(); } catch (e) { console.error(e); } } return; }
+    askSeen(function (seen) {
+      if (seen) { if (cb) { try { cb(); } catch (e) { console.error(e); } } return; }
+      seenGid = null;
+      onDone = function () {
+        try { sessionStorage.setItem('gm_welcome_new_seen', '1'); } catch (e) {}
+        if (cb) { try { cb(); } catch (e) { console.error(e); } }
+      };
+      show({ autoplay: true });
+    });
   }
 
+  /* بتتنادى من مسار الدخول نفسه، قبل أي رسم للبرنامج. */
   function gate(gid, cb) {
-    var k = keyFor(gid), done = false;
-    try { done = localStorage.getItem(k) === '1'; } catch (e) {}
-    /* لو نفس الجلسة شافت ترحيب الحساب الجديد (قبل ما يعمل جيم)، مش هنكرره
-       له تاني أول ما الجيم يتعمل. بنسجّل علامة الجيم عشان ما يتكررش بعدين. */
-    var seenNew = false;
-    try { seenNew = sessionStorage.getItem('gm_welcome_new_seen') === '1'; } catch (e) {}
-    if (!done && seenNew) {
-      try { sessionStorage.removeItem('gm_welcome_new_seen'); } catch (e) {}
-      try { localStorage.setItem(k, '1'); } catch (e) {}
-      done = true;
-    }
-    if (done || !root()) { if (cb) { try { cb(); } catch (e) { console.error(e); } } return; }
-    flagKey = k;
-    onDone = cb || null;
-    show({ autoplay: true });
+    if (!root()) { if (cb) { try { cb(); } catch (e) { console.error(e); } } return; }
+    askSeen(function (seen) {
+      if (seen) { if (cb) { try { cb(); } catch (e) { console.error(e); } } return; }
+      /* لو نفس الجلسة شافت ترحيب الحساب الجديد (قبل ما يعمل جيم)، مش هنكرره */
+      var seenNew = false;
+      try { seenNew = sessionStorage.getItem('gm_welcome_new_seen') === '1'; } catch (e) {}
+      if (seenNew) {
+        try { sessionStorage.removeItem('gm_welcome_new_seen'); } catch (e) {}
+        markSeen(gid);
+        if (cb) { try { cb(); } catch (e) { console.error(e); } }
+        return;
+      }
+      seenGid = gid || null;
+      onDone = cb || null;
+      show({ autoplay: true });
+    });
   }
 
   function maybeShow() {
     var G = window.__GYM;
-    if (!G || !G.id) return;
+    if (!G || !G.id || shown) return;
+    if (G.support) return;                    /* صاحب المنصة بيدخل الجيم للمتابعة، مش صاحب جيم جديد */
     if (G.role && G.role !== 'owner') return;
-    flagKey = flagFor();
-    var done = false;
-    try { done = localStorage.getItem(flagKey) === '1'; } catch (e) {}
-    if (done) return;
-    show();
+    askSeen(function (seen) {
+      if (seen || shown) return;
+      seenGid = G.id;
+      show();
+    });
   }
 
   function bind() {
@@ -17643,9 +17700,13 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
   function boot() {
     if (!$('gmWelcome')) return;
     bind();
+    /* لو العلامة اتكتبت محليًا والسيرفر كان واقف، بنرفعها أول ما نلاقي نت */
+    try { if (localStorage.getItem('gm_welcome_seen_pending') === '1') markDb(null); } catch (e) {}
     var tries = 0;
     var t = setInterval(function () {
       tries++;
+      /* بنبدأ الفحص بدري (قبل ما الجيم يفتح) عشان الشاشة تظهر من غير تأخير */
+      if (!seenP && uidNow()) { try { checkSeen(); } catch (e) {} }
       if (window.__GYM && window.__GYM.id) { clearInterval(t); maybeShow(); }
       else if (tries > 60) clearInterval(t);
     }, 250);
