@@ -986,6 +986,8 @@ body.custom-brand #gateLogoIconDefault{display:none!important}
 .kg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
 .kg-card{background:rgba(17,17,19,.88);border:1px solid rgba(247,201,72,.22);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:14px}
 .kg-card.req{border-color:#f7c948;box-shadow:0 0 0 3px rgba(247,201,72,.15)}
+.kg-card.own{border-color:rgba(34,197,94,.55);box-shadow:0 0 0 2px rgba(34,197,94,.16),0 14px 34px -22px rgba(34,197,94,.5)}
+.kg-card.own .kg-ctop h3{color:#86efac}
 .kg-ctop{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .kg-ctop h3{margin:0;font-size:1.2rem;font-weight:900;color:#fff}
 .kg-muted{color:#8d93a0;font-size:.88rem}
@@ -2679,6 +2681,7 @@ body.gm-welcome-up #gmSplash{display:none!important}
                 
                 <a href="#" id="waReminderBtn" target="waSendWindow" class="btn-action btn-wa-remind"><span class="ico" data-i="fa-whatsapp"></span> رسالة تذكير التجديد</a>
                 <a href="#" id="waAbsenceBtn" target="waSendWindow" class="btn-action btn-wa-absent"><span class="ico" data-i="fa-whatsapp"></span> رسالة الغياب ومفتقدينك</a>
+                <a href="#" id="waWelcomeBtn" target="waSendWindow" class="btn-action btn-wa-remind" style="background:var(--success-light); color:var(--success);"><span class="ico" data-i="fa-whatsapp"></span> رسالة الترحيب (الكود + لينك التطبيق)</a>
                 <a href="#" id="waGymLinksBtn" target="waSendWindow" class="btn-action btn-wa-remind" style="background:var(--success-light); color:var(--success);"><span class="ico" data-i="fa-whatsapp"></span> إرسال روابط الجيم (جروب + فيسبوك)</a>
                 <a href="#" id="waCardBtn" target="waSendWindow" class="btn-action btn-wa-remind" style="background:var(--warning-light); color:var(--warning);"><span class="ico" data-i="fa-whatsapp"></span> إرسال الكارنيه واتساب</a>
                 <button type="button" class="btn-action btn-edit" id="gmCardShowBtn">🪪 إظهار الكارت</button>
@@ -2718,6 +2721,7 @@ body.gm-welcome-up #gmSplash{display:none!important}
                 <button class="tab-btn" data-tab="members" onclick="openMembersWorkspaceFromAdmin()"><span class="ico" data-i="fa-users"></span> إدارة المشتركين</button>
                 <button class="tab-btn" data-tab="subs" onclick="switchAdminView('subs')"><span class="ico" data-i="fa-tags"></span> الاشتراكات والباقات</button>
                 <button class="tab-btn" data-tab="customerdata" onclick="switchAdminView('customerdata')"><span class="ico" data-i="fa-address-book"></span> داتا العملاء</button>
+                <button class="tab-btn" data-tab="msgs" onclick="switchAdminView('msgs')"><span class="ico" data-i="fa-bell"></span> رسائل المشتركين</button>
                 <button class="tab-btn" data-tab="hidemembers" onclick="switchAdminView('hidemembers')"><span class="ico" data-i="fa-eye-slash"></span> إخفاء الأعضاء</button>
                 <div class="nav-group">المبيعات والحسابات</div>
                 <button class="tab-btn" data-tab="sales" onclick="switchAdminView('sales')"><span class="ico" data-i="fa-cart-shopping"></span> مبيعات</button>
@@ -3084,6 +3088,64 @@ body.gm-welcome-up #gmSplash{display:none!important}
                     <thead><tr><th>#</th><th>الاسم</th><th>رقم الهاتف</th><th>إرسال رسالة</th></tr></thead>
                     <tbody></tbody>
                 </table>
+            </div>
+        </div>
+
+        <!-- ===== رسائل المشتركين ===== -->
+        <div id="adminViewMsgs" class="admin-view-panel">
+            <div class="panel-head"><span class="ph-ico"><span class="ico" data-i="fa-bell"></span></span><div><h2>رسائل المشتركين</h2><p>رسالة التجديد قبل ما الاشتراك يخلص، ورسالة الترحيب بالمشترك الجديد. الاسم والكود والتاريخ ولينك التطبيق بيتحطوا لوحدهم من بيانات المشترك.</p></div></div>
+
+            <section class="set-card">
+                <h3 class="admin-section-title"><span class="ico" data-i="fa-gear"></span> إعدادات رسالة التجديد</h3>
+                <p class="hint-note">الرسالة بتظهر هنا مرة واحدة بس لكل مشترك في كل فترة اشتراك، ومش بتتكرر كل يوم. أول ما تجدد للمشترك، الفترة الجديدة بتبدأ من الأول.</p>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>تبعت قبل الانتهاء بـ</label>
+                        <select id="msgLeadDays" class="form-control" onchange="saveMsgLeadDays(this.value)">
+                            <option value="3">٣ أيام</option>
+                            <option value="5">٥ أيام</option>
+                            <option value="6">٦ أيام</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>أول سطر في الرسالة</label>
+                        <input type="text" id="msgBrandHeader" class="form-control" dir="ltr" placeholder="ACTIVE GYM" onchange="saveMsgBrandHeader(this.value)">
+                    </div>
+                </div>
+            </section>
+
+            <div class="admin-summary-boxes" style="grid-template-columns: repeat(2, 1fr);">
+                <div class="admin-stat-inner"><h4>مستنيين رسالة التجديد</h4><p id="msgDueCount">0</p></div>
+                <div class="admin-stat-inner"><h4>اتبعت لهم الرسالة</h4><p id="msgSentCount">0</p></div>
+            </div>
+
+            <h3 class="admin-section-title"><span class="ico" data-i="fa-paper-plane"></span> مستنيين رسالة التجديد دلوقتي</h3>
+            <p class="hint-note">دوس "إرسال" جنب أي مشترك، وواتساب هيفتح بالرسالة جاهزة بكل بياناته. مش محتاج تكتب حرف.</p>
+            <div class="periods-table-wrap">
+                <table class="admin-table" id="msgDueTable">
+                    <thead><tr><th>الاسم</th><th>الكود</th><th>ينتهي</th><th>فاضل</th><th>الرسالة</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <h3 class="admin-section-title" style="margin-top:30px;"><span class="ico" data-i="fa-circle-check"></span> اتبعت لهم الرسالة (الفترة الحالية)</h3>
+            <div class="periods-table-wrap">
+                <table class="admin-table" id="msgSentTable">
+                    <thead><tr><th>الاسم</th><th>الكود</th><th>ينتهي</th><th></th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <h3 class="admin-section-title" style="margin-top:30px;"><span class="ico" data-i="fa-eye"></span> شكل الرسالتين</h3>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>١) رسالة التجديد</label>
+                    <div id="msgPreviewRenewal" style="white-space:pre-wrap; background:var(--bg-main); border-radius:12px; padding:14px; font-weight:700; line-height:1.7;"></div>
+                </div>
+                <div class="form-group">
+                    <label>٢) رسالة الترحيب</label>
+                    <div id="msgPreviewWelcome" style="white-space:pre-wrap; background:var(--bg-main); border-radius:12px; padding:14px; font-weight:700; line-height:1.7;"></div>
+                </div>
             </div>
         </div>
 
@@ -4765,6 +4827,7 @@ body.gm-welcome-up #gmSplash{display:none!important}
             if (viewName === 'activity') renderActivityLogPanel();
             if (viewName === 'attendance') renderAttendancePanel();
             if (viewName === 'customerdata') renderCustomerDataPanel();
+            if (viewName === 'msgs') renderMemberMessagesPanel();
             if (viewName === 'hidemembers') renderHideMembersPanel();
             if (viewName === 'dock' && window.__gmDockRender) window.__gmDockRender('owner');
         }
@@ -6901,8 +6964,10 @@ body.gm-welcome-up #gmSplash{display:none!important}
             const clientCleanPhone = memberObj.phone.startsWith('01') ? '2' + memberObj.phone : memberObj.phone;
             const extractFirstSingleName = memberObj.name.trim().split(' ')[0];
 
-            const textMessageRenewalTemplate = `${gymIdentity().name} \n\nID : ${memberObj.id}\nكابتن ${extractFirstSingleName} ❤️\nنذكرك بتاريخ تجديد الاشتراك في ${gymIdentity().name} يوم ${memberObj.end}`;
+            const textMessageRenewalTemplate = buildRenewalNoticeMessage(memberObj);
             document.getElementById('waReminderBtn').href = `https://wa.me/${clientCleanPhone}?text=${encodeURIComponent(textMessageRenewalTemplate)}`;
+            const waWelcomeBtnEl = document.getElementById('waWelcomeBtn');
+            if (waWelcomeBtnEl) waWelcomeBtnEl.href = `https://wa.me/${clientCleanPhone}?text=${encodeURIComponent(buildWelcomeMessage(memberObj))}`;
 
             const textMessageAbsenceTemplate = `${gymIdentity().name} \n\nرقم الـ ID : ${memberObj.id}\n\nمفتقدينك ي كابتن ${extractFirstSingleName} .... لا تطل علينا الغيبه هكذا، ارجع وخذ التمرينه ولا تتكاسل ... الفورمه هتضيع ! ⛔❤️`;
             document.getElementById('waAbsenceBtn').href = `https://wa.me/${clientCleanPhone}?text=${encodeURIComponent(textMessageAbsenceTemplate)}`;
@@ -6937,6 +7002,180 @@ body.gm-welcome-up #gmSplash{display:none!important}
 
         // بيظهر اوبشن صغير أول ما يتسجل مشترك جديد (رجالي أو بناتي) يسأل لو عاوز يبعتله روابط الجروبات على طول
         // لو صاحب الجيم مسجلش أي لينكات في الإعدادات أصلاً، الاوبشن ميظهرش خالص
+
+        // ================= رسائل المشتركين (التجديد + الترحيب) =================
+        // النصين دول زي ما صاحب الجيم كتبهم بالحرف. أول سطر دايماً اسم الجيم بالانجليزي كابيتال.
+        // الاسم والكود والتاريخ ولينك التطبيق بيتحطوا لوحدهم من بيانات المشترك.
+        function msgBrandHeader() {
+            var v = (localStorage.getItem('gym_pro_msg_brand') || '').trim();
+            return v || 'ACTIVE GYM';
+        }
+        function msgLeadDays() {
+            var n = parseInt(localStorage.getItem('gym_pro_msg_lead_days'), 10);
+            return (n === 5 || n === 6) ? n : 3;
+        }
+        function msgDateShort(d) {
+            var p = String(d || '').split('-');
+            return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(d || '');
+        }
+        function msgFirstName(name) {
+            var t = String(name || '').trim();
+            return t ? t.split(' ')[0] : 'كابتن';
+        }
+        // لينك التطبيق بتاع المشترك: اللينك الشخصي لو المفتاح جاهز، وإلا لينك بوابة الجيم
+        function msgAppLink(m) {
+            var base = window.__memberPortalUrl || '';
+            try {
+                if (typeof window.__gmPersonal === 'function' && m && m.id) {
+                    var pl = window.__gmPersonal(m.phone, m.id) || '';
+                    if (pl.indexOf('#k=') !== -1) return pl;
+                }
+            } catch (e) {}
+            try {
+                if (typeof window.__gmPersonalAsync === 'function' && m && m.id) {
+                    window.__gmPersonalAsync(m.phone, m.id).catch(function () {});
+                }
+            } catch (e) {}
+            return base;
+        }
+        function msgPersonalLinkReady(m) {
+            try {
+                if (typeof window.__gmPersonal !== 'function' || !m || !m.id) return false;
+                var pl = window.__gmPersonal(m.phone, m.id) || '';
+                return pl.indexOf('#k=') !== -1;
+            } catch (e) { return false; }
+        }
+        // ١) التنبيه قبل انتهاء الاشتراك — بيتبعت مرة واحدة بس في كل فترة اشتراك
+        function buildRenewalNoticeMessage(m, linkOverride) {
+            var link = (linkOverride !== undefined) ? linkOverride : msgAppLink(m);
+            return msgBrandHeader() + '\n\n'
+                + 'مرحب بيك يا كابتن ' + msgFirstName(m.name) + '\n'
+                + 'اشتراكك في الجيم بيخلص يوم ' + msgDateShort(m.end) + '\n'
+                + 'لو حابب تجدد، إن شاء الله مستنيينك\n'
+                + 'التجديد من هنا:\n'
+                + link + '\n\n'
+                + 'الرابط ده خاص بيك إنت، ما تشاركهوش مع حد';
+        }
+        // ٢) الترحيب بالمشترك الجديد — الكود + لينك التطبيق
+        function buildWelcomeMessage(m, linkOverride) {
+            var link = (linkOverride !== undefined) ? linkOverride : msgAppLink(m);
+            return msgBrandHeader() + '\n\n'
+                + 'كابتن ' + msgFirstName(m.name) + '\n'
+                + 'الكود بتاعك: ' + m.id + '\n'
+                + 'لينك التطبيق:\n'
+                + link + '\n\n'
+                + 'الرابط ده خاص بيك إنت، ما تشاركهوش مع حد';
+        }
+        // حالة "اتبعت" — مربوطة بالمشترك + تاريخ انتهاء الفترة، فبتتكرر تاني بعد التجديد بس
+        function msgSentMap() {
+            try { return JSON.parse(localStorage.getItem('gym_pro_msg_sent_v1') || '{}') || {}; } catch (e) { return {}; }
+        }
+        function msgSentKey(m) { return String(m.id) + '|' + String(m.end || ''); }
+        function msgIsSent(m) { return !!msgSentMap()[msgSentKey(m)]; }
+        function msgMarkSent(m) {
+            var map = msgSentMap(); map[msgSentKey(m)] = Date.now();
+            try { localStorage.setItem('gym_pro_msg_sent_v1', JSON.stringify(map)); } catch (e) {}
+        }
+        function msgUnmarkSent(m) {
+            var map = msgSentMap(); delete map[msgSentKey(m)];
+            try { localStorage.setItem('gym_pro_msg_sent_v1', JSON.stringify(map)); } catch (e) {}
+        }
+        function msgDaysLeft(m) {
+            var t = new Date(m.end || '').getTime();
+            if (isNaN(t)) return null;
+            return Math.ceil((t - Date.now()) / 86400000);
+        }
+        function msgWaPhone(m) {
+            var p = String((m && m.phone) || '').replace(/\D/g, '');
+            if (!p) return '';
+            return p.indexOf('01') === 0 ? '2' + p : p;
+        }
+        function saveMsgLeadDays(v) {
+            var n = parseInt(v, 10);
+            if (n !== 3 && n !== 5 && n !== 6) n = 3;
+            localStorage.setItem('gym_pro_msg_lead_days', String(n));
+            renderMemberMessagesPanel();
+        }
+        function saveMsgBrandHeader(v) {
+            localStorage.setItem('gym_pro_msg_brand', String(v || '').trim() || 'ACTIVE GYM');
+            renderMemberMessagesPanel();
+        }
+        // فتح واتساب بالرسالة الجاهزة
+        function msgOpenWhatsApp(memberId, kind) {
+            var m = membersData.find(function (x) { return x.id === memberId; });
+            if (!m) return;
+            var phone = msgWaPhone(m);
+            if (!phone) { alert('المشترك ده مش متسجل عليه رقم موبايل.'); return; }
+            var text = (kind === 'welcome') ? buildWelcomeMessage(m) : buildRenewalNoticeMessage(m);
+            if (!msgAppLink(m)) {
+                alert('لينك التطبيق مش جاهز دلوقتي (محتاج نت مرة واحدة). جرّب تاني بعد لحظة.');
+                return;
+            }
+            window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), 'waSendWindow');
+            if (kind !== 'welcome') { msgMarkSent(m); renderMemberMessagesPanel(); }
+        }
+        function renderMemberMessagesPanel() {
+            var lead = msgLeadDays();
+            var brandEl = document.getElementById('msgBrandHeader');
+            if (brandEl && document.activeElement !== brandEl) brandEl.value = msgBrandHeader();
+            var leadEl = document.getElementById('msgLeadDays');
+            if (leadEl && document.activeElement !== leadEl) leadEl.value = String(lead);
+
+            var all = (typeof membersData !== 'undefined' && membersData) ? membersData.slice() : [];
+            var due = [], sent = [];
+            all.forEach(function (m) {
+                var d = msgDaysLeft(m);
+                if (d === null || d < 0 || d > lead) return;
+                if (msgIsSent(m)) sent.push(m); else due.push(m);
+            });
+            due.sort(function (a, b) { return msgDaysLeft(a) - msgDaysLeft(b); });
+
+            var dueCountEl = document.getElementById('msgDueCount');
+            var sentCountEl = document.getElementById('msgSentCount');
+            if (dueCountEl) dueCountEl.innerText = due.length;
+            if (sentCountEl) sentCountEl.innerText = sent.length;
+
+            var tbody = document.querySelector('#msgDueTable tbody');
+            if (tbody) {
+                if (!due.length) {
+                    tbody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted); font-weight:700;">مفيش حد مستني رسالة دلوقتي 👌</td></tr>';
+                } else {
+                    tbody.innerHTML = due.map(function (m) {
+                        var d = msgDaysLeft(m);
+                        var ready = !!msgAppLink(m);
+                        var btn = ready
+                            ? '<button class="cust-send-btn" style="border:none;cursor:pointer;" onclick="msgOpenWhatsApp(' + m.id + ',\'renewal\')"><span class="ico" data-i="fa-whatsapp"></span> إرسال</button>'
+                            : '<span style="color:var(--warning);font-weight:800;font-size:.82rem;">لينك التطبيق مش جاهز</span>';
+                        return '<tr><td>' + (m.name || '') + '</td><td>' + m.id + '</td><td dir="ltr">' + msgDateShort(m.end) + '</td><td>' + (d === 0 ? 'آخر يوم' : d + ' يوم') + '</td><td>' + btn + '</td></tr>';
+                    }).join('');
+                    try { applyIcons(tbody); } catch (e) {}
+                }
+            }
+
+            var sentBody = document.querySelector('#msgSentTable tbody');
+            if (sentBody) {
+                if (!sent.length) {
+                    sentBody.innerHTML = '<tr><td colspan="4" style="color:var(--text-muted); font-weight:700;">لسه مفيش حد اتبعتله.</td></tr>';
+                } else {
+                    sentBody.innerHTML = sent.map(function (m) {
+                        return '<tr><td>' + (m.name || '') + '</td><td>' + m.id + '</td><td dir="ltr">' + msgDateShort(m.end) + '</td><td><button class="btn-action" style="background:var(--bg-main);border:none;cursor:pointer;font-weight:800;" onclick="msgUnmarkSentById(' + m.id + ')">إلغاء التعليم</button></td></tr>';
+                    }).join('');
+                }
+            }
+
+            var sample = due[0] || sent[0] || all[0] || { name: 'محمد أحمد', id: 1001, end: '2026-12-20', phone: '' };
+            var pv1 = document.getElementById('msgPreviewRenewal');
+            if (pv1) pv1.textContent = buildRenewalNoticeMessage(sample);
+            var pv2 = document.getElementById('msgPreviewWelcome');
+            if (pv2) pv2.textContent = buildWelcomeMessage(sample);
+        }
+        function msgUnmarkSentById(memberId) {
+            var m = membersData.find(function (x) { return x.id === memberId; });
+            if (!m) return;
+            msgUnmarkSent(m);
+            renderMemberMessagesPanel();
+        }
+
         function offerGymLinksAfterRegistration(memberInfo) {
             const promoMsg = localStorage.getItem('gym_pro_promo_message') || "تابعنا عشان يوصلك كل العروض والتخفيضات أول بأول 🔥";
             const waGroupMenLink = localStorage.getItem('gym_pro_wa_group_men') || "";
@@ -6951,19 +7190,9 @@ body.gm-welcome-up #gmSplash{display:none!important}
             const _fd = function (d) { var p = String(d || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : (d || ''); };
             const _gym = (localStorage.getItem('gym_pro_app_name') || (window.__GYM && window.__GYM.name) || 'الجيم').trim();
             let gymLinksMessage = promoMsg;
+            // رسالة الترحيب بالمشترك الجديد — نص صاحب الجيم بالحرف: اسم الجيم، الكود، ولينك التطبيق
             const _mkMsg = function (_link, _personal) {
-                const _lines = [];
-                _lines.push('أهلاً ' + (memberInfo.name || '') + ' 👋 نورتنا في ' + _gym + ' 💪');
-                _lines.push('');
-                if (_personal) {
-                    _lines.push('🔐 ده لينك بروفايلك الخاص — اضغط عليه هيفتح لك على طول على كارنيهك واشتراكك من غير ما تكتب أي كود:');
-                    _lines.push(_link);
-                    _lines.push('(خاص بيك، متشاركوش مع حد 🔒)');
-                }
-                _lines.push('');
-                _lines.push('🆔 كودك: ' + memberInfo.id + (memberInfo.plan ? ' • 🏷️ ' + memberInfo.plan : '') + (memberInfo.end ? ' • ⏳ ينتهي ' + _fd(memberInfo.end) : ''));
-                _lines.push('🎫 كارنيهك وجروب الجيم وصفحاتنا كلها هتلاقيهم في اللينك.');
-                return _lines.join('\n');
+                return buildWelcomeMessage({ name: memberInfo.name, id: memberInfo.id, phone: memberInfo.phone, end: memberInfo.end }, _link || window.__memberPortalUrl || '');
             };
             if (portalUrl) {
                 let _ok2 = false; const _ok = !!window.__gmKeysOk;
@@ -10510,8 +10739,13 @@ window.__gmShellRun = function () {
     box.appendChild(ct);
     return box;
   }
+  /* جيم صاحب الحساب (اكتيف جيم) — بيظهر أول واحد في القايمة وعليه إطار أخضر هادي */
+  function isOwnGym(g) {
+    var t = String((g && g.name) || '') + ' ' + String((g && g.slug) || '');
+    return /active[\s\-_]*gym/i.test(t) || /(ا|أ)كتيف\s*جيم/.test(t);
+  }
   function gymCard(g) {
-    var st = kgState(g), d = daysLeft(g), card = el('div', 'kg-card' + (g.layout_request ? ' req' : ''));
+    var st = kgState(g), d = daysLeft(g), card = el('div', 'kg-card' + (g.layout_request ? ' req' : '') + (isOwnGym(g) ? ' own' : ''));
     var top = el('div', 'kg-ctop'), nb = el('div'); nb.appendChild(el('h3', '', g.name)); nb.appendChild(el('div', 'kg-muted', g.owner_email || 'بدون مالك')); top.appendChild(nb);
     top.appendChild(el('span', 'kg-badge ' + st.c, st.t)); card.appendChild(top);
     var mid = el('div', 'kg-mid'), dd = el('div', 'kg-days ' + (d < 0 ? 'bad' : d <= 5 ? 'warn' : ''));
@@ -10927,6 +11161,8 @@ var mix = g.layout_mode === 'mixed';
       return !q || (g.name || '').toLowerCase().indexOf(q) > -1 || (g.owner_email || '').toLowerCase().indexOf(q) > -1;
     });
     if (!list.length) { grid.appendChild(el('div', 'kg-muted', 'مفيش جيمات بالشكل ده.')); return; }
+    // جيمك إنت دايماً أول واحد في القايمة
+    list.sort(function (a, b) { return (isOwnGym(b) ? 1 : 0) - (isOwnGym(a) ? 1 : 0); });
     list.forEach(function (g) { grid.appendChild(gymCard(g)); });
   }
   function logDlg() {
@@ -12711,6 +12947,8 @@ body:not(.custom-brand) #adminDashboardArea#adminDashboardArea>.brand-container>
 .kg-chip.on{background:var(--gu-grad);color:#fff;border-color:transparent}
 .kg-card{background:#fff;border-color:var(--gu-line);box-shadow:0 18px 36px -24px rgba(59,31,163,.35)}
 .kg-card.req{border-color:var(--gu-violet);box-shadow:0 0 0 3px rgba(106,43,220,.12)}
+.kg-card.own{border-color:rgba(22,163,74,.55);box-shadow:0 0 0 2px rgba(22,163,74,.12),0 18px 36px -26px rgba(22,163,74,.45)}
+.kg-card.own .kg-ctop h3{color:#15803d}
 .kg-ctop h3{color:var(--gu-ink)}
 .kg-badge.ok{background:#e8fbf0;color:#117a45}.kg-badge.info{background:#e9f0ff;color:#2757c9}
 .kg-badge.warn{background:#fff5df;color:#a15c00}.kg-badge.bad{background:#fff0f3;color:#c4224f}
