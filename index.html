@@ -17601,7 +17601,8 @@ window.__gmWelcomeAudio='data:audio/ogg;base64,T2dnUwACAAAAAAAAAADAPJ+KAAAAAN6ce
     if (!u) return Promise.resolve(null);            /* الحساب لسه مش معروف */
     if (localSeen()) {
       seenP = Promise.resolve(true);
-      markDb(null);                                  /* نثبّتها في الحساب كمان */
+      /* نرفعها للسيرفر بس لو لسه معلّقة من مرة كان النت فيها واقف */
+      try { if (localStorage.getItem('gm_welcome_seen_pending') === '1') markDb(null); } catch (e) {}
       return seenP;
     }
     var s = db();
